@@ -1,0 +1,330 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Helper Primitives ---
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isAdmin() {
+      return isVerifiedUser() && (
+        request.auth.token.email == 'mahmudovmuhammadumar25@gmail.com' ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isEnrolledInCourse(courseId) {
+      return isVerifiedUser() &&
+        exists(/databases/$(database)/documents/enrollments/$(request.auth.uid + '_' + courseId));
+    }
+
+    // --- Entity Validation Blueprints ---
+    function isValidUser(data) {
+      return data.keys().hasAll(['uid', 'fullName', 'phone', 'email', 'role', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'uid', 'fullName', 'phone', 'email', 'birthYear', 'region',
+          'profession', 'organization', 'additionalInfo', 'role', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.uid)
+        && data.fullName is string && data.fullName.size() >= 2 && data.fullName.size() <= 120
+        && data.phone is string && data.phone.size() >= 7 && data.phone.size() <= 32
+        && data.email is string && data.email.size() >= 5 && data.email.size() <= 160
+        && data.email.matches('^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$')
+        && (!('birthYear' in data) || (data.birthYear is string && data.birthYear.size() <= 4 && data.birthYear.matches('^(|(19|20)\\d{2})$')))
+        && (!('region' in data) || (data.region is string && data.region.size() <= 80))
+        && (!('profession' in data) || (data.profession is string && data.profession.size() <= 140))
+        && (!('organization' in data) || (data.organization is string && data.organization.size() <= 180))
+        && (!('additionalInfo' in data) || (data.additionalInfo is string && data.additionalInfo.size() <= 600))
+        && data.role in ['student', 'admin']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAdminMarker(data) {
+      return data.keys().hasAll(['uid', 'email', 'grantedAt'])
+        && data.keys().hasOnly(['uid', 'email', 'grantedAt'])
+        && isValidId(data.uid)
+        && data.email is string && data.email.size() >= 5 && data.email.size() <= 160
+        && data.grantedAt is timestamp;
+    }
+
+    function isValidCourse(data) {
+      return data.keys().hasAll([
+          'title', 'skillCode', 'category', 'instructor', 'instructorTitle',
+          'rating', 'studentsCount', 'duration', 'price', 'thumbnail',
+          'shortDescription', 'worldSkillsOverview', 'targetSkills', 'syllabus',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'title', 'skillCode', 'category', 'instructor', 'instructorTitle',
+          'rating', 'studentsCount', 'duration', 'price', 'thumbnail',
+          'shortDescription', 'worldSkillsOverview', 'targetSkills', 'syllabus',
+          'createdAt', 'updatedAt'
+        ])
+        && data.title is string && data.title.size() >= 3 && data.title.size() <= 180
+        && data.skillCode is string && data.skillCode.size() >= 2 && data.skillCode.size() <= 32
+        && data.category in [
+          'Ekspertlik asoslari',
+          'IT va Dasturlash',
+          'Dizayn va Media',
+          'Muhandislik',
+          "Xizmat ko'rsatish"
+        ]
+        && data.instructor is string && data.instructor.size() >= 2 && data.instructor.size() <= 120
+        && data.instructorTitle is string && data.instructorTitle.size() >= 2 && data.instructorTitle.size() <= 160
+        && data.rating is number && data.rating >= 0 && data.rating <= 5
+        && data.studentsCount is number && data.studentsCount >= 0 && data.studentsCount <= 1000000
+        && data.duration is string && data.duration.size() >= 2 && data.duration.size() <= 60
+        && data.price is number && data.price >= 0 && data.price <= 1000000000
+        && data.thumbnail is string && data.thumbnail.size() >= 2 && data.thumbnail.size() <= 500
+        && data.shortDescription is string && data.shortDescription.size() <= 600
+        && data.worldSkillsOverview is string && data.worldSkillsOverview.size() <= 2000
+        && data.targetSkills is list && data.targetSkills.size() <= 20
+        && (data.targetSkills.size() == 0 || data.targetSkills[0] is string)
+        && data.syllabus is list && data.syllabus.size() <= 20
+        && (data.syllabus.size() == 0 || data.syllabus[0] is map)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCoursePrivateAccess(data) {
+      return data.keys().hasAll(['telegramLink', 'materials', 'updatedAt'])
+        && data.keys().hasOnly(['telegramLink', 'materials', 'updatedAt'])
+        && data.telegramLink is string && data.telegramLink.size() >= 8 && data.telegramLink.size() <= 300
+        && data.materials is list && data.materials.size() <= 40
+        && (data.materials.size() == 0 || data.materials[0] is map)
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidApplication(data) {
+      return data.keys().hasAll(['userId', 'courseId', 'status', 'submittedAt'])
+        && data.keys().hasOnly(['userId', 'courseId', 'status', 'submittedAt', 'reviewedAt'])
+        && isValidId(data.userId)
+        && isValidId(data.courseId)
+        && data.status in ['pending', 'approved', 'rejected']
+        && data.submittedAt is timestamp
+        && (!('reviewedAt' in data) || data.reviewedAt is timestamp);
+    }
+
+    function isValidEnrollment(data) {
+      return data.keys().hasAll(['userId', 'courseId', 'source', 'enrolledAt'])
+        && data.keys().hasOnly(['userId', 'courseId', 'source', 'enrolledAt'])
+        && isValidId(data.userId)
+        && isValidId(data.courseId)
+        && data.source in ['application', 'admin_assigned']
+        && data.enrolledAt is timestamp;
+    }
+
+    function isValidCertificate(data) {
+      return data.keys().hasAll([
+          'userId', 'courseId', 'studentName', 'courseTitle', 'title',
+          'certificateNumber', 'issuedAt', 'fileName', 'fileType', 'fileUrl', 'uploadedAt'
+        ])
+        && data.keys().hasOnly([
+          'userId', 'courseId', 'studentName', 'courseTitle', 'title',
+          'certificateNumber', 'issuedAt', 'fileName', 'fileType', 'fileUrl', 'note', 'uploadedAt'
+        ])
+        && isValidId(data.userId)
+        && isValidId(data.courseId)
+        && data.studentName is string && data.studentName.size() >= 2 && data.studentName.size() <= 120
+        && data.courseTitle is string && data.courseTitle.size() >= 2 && data.courseTitle.size() <= 180
+        && data.title is string && data.title.size() >= 3 && data.title.size() <= 200
+        && data.certificateNumber is string && data.certificateNumber.size() >= 2 && data.certificateNumber.size() <= 64
+        && data.issuedAt is string && data.issuedAt.size() >= 4 && data.issuedAt.size() <= 40
+        && data.fileName is string && data.fileName.size() >= 1 && data.fileName.size() <= 180
+        && data.fileType in ['pdf', 'image', 'link', 'digital']
+        && data.fileUrl is string && data.fileUrl.size() <= 2000
+        && (!('note' in data) || (data.note is string && data.note.size() <= 500))
+        && data.uploadedAt is timestamp;
+    }
+
+    function isValidReview(data) {
+      return data.keys().hasAll(['userId', 'authorName', 'courseTitle', 'rating', 'comment', 'createdAt'])
+        && data.keys().hasOnly(['userId', 'authorName', 'courseTitle', 'rating', 'comment', 'createdAt'])
+        && isValidId(data.userId)
+        && data.authorName is string && data.authorName.size() >= 2 && data.authorName.size() <= 120
+        && data.courseTitle is string && data.courseTitle.size() >= 2 && data.courseTitle.size() <= 180
+        && data.rating is number && data.rating >= 1 && data.rating <= 5
+        && data.comment is string && data.comment.size() >= 5 && data.comment.size() <= 800
+        && data.createdAt is timestamp;
+    }
+
+    // --- Collection Rules ---
+    match /test/connection {
+      allow get: if true;
+      allow write: if false;
+    }
+
+    match /admins/{userId} {
+      allow get: if isValidId(userId) && isVerifiedUser() && (request.auth.uid == userId || isAdmin());
+      allow list: if isAdmin();
+      allow create, update: if isValidId(userId)
+        && isAdmin()
+        && isValidAdminMarker(incoming())
+        && incoming().uid == userId
+        && incoming().grantedAt == request.time;
+      allow delete: if isValidId(userId) && isAdmin();
+    }
+
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isVerifiedUser() && (request.auth.uid == userId || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isValidId(userId)
+        && isVerifiedUser()
+        && request.auth.uid == userId
+        && isValidUser(incoming())
+        && incoming().uid == userId
+        && (incoming().role == 'student' || isAdmin())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(userId)
+        && isVerifiedUser()
+        && isValidUser(incoming())
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (
+            request.auth.uid == userId
+            && incoming().role == existing().role
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'fullName', 'phone', 'email', 'birthYear', 'region',
+              'profession', 'organization', 'additionalInfo', 'updatedAt'
+            ])
+          )
+        );
+      allow delete: if isValidId(userId) && isAdmin();
+    }
+
+    match /courses/{courseId} {
+      allow get: if isValidId(courseId);
+      allow list: if true;
+      allow create: if isValidId(courseId)
+        && isAdmin()
+        && isValidCourse(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(courseId)
+        && isAdmin()
+        && isValidCourse(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time;
+      allow delete: if isValidId(courseId) && isAdmin();
+
+      match /private/{accessId} {
+        allow get: if isValidId(courseId) && accessId == 'access' && (isAdmin() || isEnrolledInCourse(courseId));
+        allow list: if false;
+        allow create, update: if isValidId(courseId)
+          && accessId == 'access'
+          && isAdmin()
+          && isValidCoursePrivateAccess(incoming())
+          && incoming().updatedAt == request.time;
+        allow delete: if isValidId(courseId) && accessId == 'access' && isAdmin();
+      }
+    }
+
+    match /applications/{applicationId} {
+      allow get: if isValidId(applicationId) && isVerifiedUser() && (existing().userId == request.auth.uid || isAdmin());
+      allow list: if isVerifiedUser() && (resource.data.userId == request.auth.uid || isAdmin());
+      allow create: if isValidId(applicationId)
+        && isVerifiedUser()
+        && isValidApplication(incoming())
+        && incoming().userId == request.auth.uid
+        && incoming().status == 'pending'
+        && incoming().submittedAt == request.time
+        && !('reviewedAt' in incoming())
+        && exists(/databases/$(database)/documents/courses/$(incoming().courseId));
+      allow update: if isValidId(applicationId)
+        && isAdmin()
+        && isValidApplication(incoming())
+        && incoming().userId == existing().userId
+        && incoming().courseId == existing().courseId
+        && incoming().submittedAt == existing().submittedAt
+        && incoming().reviewedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'reviewedAt']);
+      allow delete: if isValidId(applicationId) && isAdmin();
+    }
+
+    match /enrollments/{enrollmentId} {
+      allow get: if isValidId(enrollmentId) && isVerifiedUser() && (existing().userId == request.auth.uid || isAdmin());
+      allow list: if isVerifiedUser() && (resource.data.userId == request.auth.uid || isAdmin());
+      allow create: if isValidId(enrollmentId)
+        && isAdmin()
+        && isValidEnrollment(incoming())
+        && enrollmentId == incoming().userId + '_' + incoming().courseId
+        && incoming().enrolledAt == request.time
+        && exists(/databases/$(database)/documents/users/$(incoming().userId))
+        && exists(/databases/$(database)/documents/courses/$(incoming().courseId));
+      allow update: if isValidId(enrollmentId)
+        && isAdmin()
+        && isValidEnrollment(incoming())
+        && incoming().userId == existing().userId
+        && incoming().courseId == existing().courseId;
+      allow delete: if isValidId(enrollmentId) && isAdmin();
+    }
+
+    match /certificates/{certificateId} {
+      allow get: if isValidId(certificateId) && isVerifiedUser() && (existing().userId == request.auth.uid || isAdmin());
+      allow list: if isVerifiedUser() && (resource.data.userId == request.auth.uid || isAdmin());
+      allow create: if isValidId(certificateId)
+        && isAdmin()
+        && isValidCertificate(incoming())
+        && incoming().uploadedAt == request.time
+        && exists(/databases/$(database)/documents/users/$(incoming().userId))
+        && exists(/databases/$(database)/documents/courses/$(incoming().courseId));
+      allow update: if isValidId(certificateId)
+        && isAdmin()
+        && isValidCertificate(incoming())
+        && incoming().userId == existing().userId
+        && incoming().courseId == existing().courseId
+        && incoming().uploadedAt == existing().uploadedAt;
+      allow delete: if isValidId(certificateId) && isAdmin();
+    }
+
+    match /reviews/{reviewId} {
+      allow get: if isValidId(reviewId);
+      allow list: if true;
+      allow create: if isValidId(reviewId)
+        && isVerifiedUser()
+        && isValidReview(incoming())
+        && incoming().userId == request.auth.uid
+        && incoming().createdAt == request.time;
+      allow update: if isValidId(reviewId)
+        && isVerifiedUser()
+        && isValidReview(incoming())
+        && incoming().userId == existing().userId
+        && incoming().createdAt == existing().createdAt
+        && (
+          isAdmin() ||
+          (
+            existing().userId == request.auth.uid
+            && incoming().diff(existing()).affectedKeys().hasOnly(['authorName', 'courseTitle', 'rating', 'comment'])
+          )
+        );
+      allow delete: if isValidId(reviewId) && (isAdmin() || (isVerifiedUser() && existing().userId == request.auth.uid));
+    }
+  }
+}

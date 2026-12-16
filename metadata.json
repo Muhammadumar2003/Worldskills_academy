@@ -1,0 +1,6 @@
+{
+  "name": "WorldSkills Academy",
+  "description": "Xalqaro WorldSkills standartlari va metodologiyasi asosidagi amaliy kasbiy ta'lim platformasi.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
