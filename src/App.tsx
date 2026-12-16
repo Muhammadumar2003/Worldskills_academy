@@ -34,10 +34,15 @@ import {
   deleteReviewDoc,
   ensureSeedCourseForAdmin,
   fetchCoursePrivateAccess,
+  registerWithEmailPassword,
   rejectApplicationDoc,
+  reloadAndVerifyCurrentUser,
   removeUserFromCourseDoc,
+  resendVerificationEmail,
   saveCourseDoc,
   saveUserProfileDoc,
+  sendPasswordReset,
+  signInWithEmailPassword,
   signInWithGooglePopup,
   signOutAccount,
   subscribeAdminFlag,
@@ -74,6 +79,7 @@ const PUBLIC_PREVIEW_COURSES: Course[] = SEED_COURSES.map((course) => ({
 export default function App() {
   const [authReady, setAuthReady] = useState(false);
   const [firebaseUser, setFirebaseUser] = useState<FirebaseUser | null>(null);
+  const [manualEmailVerified, setManualEmailVerified] = useState(false);
   const [ownProfile, setOwnProfile] = useState<User | null>(null);
   const [profileLoaded, setProfileLoaded] = useState(false);
   const [adminFlag, setAdminFlag] = useState(false);
@@ -121,6 +127,7 @@ export default function App() {
   useEffect(() => {
     const unsub = onAuthStateChanged(auth, (user) => {
       setFirebaseUser(user);
+      setManualEmailVerified(false);
       setAuthReady(true);
       if (!user) {
         setOwnProfile(null);
@@ -154,7 +161,11 @@ export default function App() {
     };
   }, []);
 
-  const isVerifiedAuth = Boolean(authReady && firebaseUser && firebaseUser.emailVerified);
+  const isEmailVerified = Boolean(
+    firebaseUser && (firebaseUser.emailVerified || manualEmailVerified)
+  );
+  const isVerifiedAuth = Boolean(authReady && firebaseUser && isEmailVerified);
+  const needsEmailVerification = Boolean(authReady && firebaseUser && !isEmailVerified);
 
   // 3. Own profile & admin flag listeners
   useEffect(() => {
@@ -211,12 +222,12 @@ export default function App() {
     isVerifiedAuth && !isAdmin && profileLoaded && !ownProfile
   );
 
-  // Open profile completion modal automatically if a new participant signed in with Google
+  // Open verification or profile completion modal automatically when required
   useEffect(() => {
-    if (needsProfileCompletion) {
+    if (needsEmailVerification || needsProfileCompletion) {
       setAuthModalOpen(true);
     }
-  }, [needsProfileCompletion]);
+  }, [needsEmailVerification, needsProfileCompletion]);
 
   // Close login modal & route after an explicit Google Sign-In when profile already exists
   useEffect(() => {
@@ -372,6 +383,39 @@ export default function App() {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
+  const mapFirebaseAuthError = (error: unknown): string => {
+    const code = (error as { code?: string })?.code ?? '';
+    if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
+      return "Kirish oynasi yopildi. Davom etish uchun qaytadan urinib ko'ring.";
+    }
+    if (code === 'auth/popup-blocked') {
+      return "Brauzer qalqib chiquvchi oynani blokladi. Iltimos, popup oynaga ruxsat bering.";
+    }
+    if (code === 'auth/operation-not-allowed') {
+      return "Email va parol orqali kirish Firebase Console → Authentication → Sign-in method bo'limidan yoqilishi kerak.";
+    }
+    if (code === 'auth/invalid-email') {
+      return "Email manzilini to'g'ri kiriting (masalan: ism@gmail.com).";
+    }
+    if (
+      code === 'auth/invalid-credential' ||
+      code === 'auth/wrong-password' ||
+      code === 'auth/user-not-found'
+    ) {
+      return "Email yoki parol noto'g'ri.";
+    }
+    if (code === 'auth/email-already-in-use') {
+      return "Bu email bilan hisob allaqachon ro'yxatdan o'tgan. «Kirish» bo'limidan kiring.";
+    }
+    if (code === 'auth/weak-password') {
+      return "Parol kamida 6 ta belgidan iborat bo'lishi kerak.";
+    }
+    if (code === 'auth/too-many-requests') {
+      return "Juda ko'p urinish bo'ldi. Biroz kutib qayta urinib ko'ring.";
+    }
+    return "Kirishda xatolik yuz berdi. Qaytadan urinib ko'ring.";
+  };
+
   const handleGoogleSignIn = async (): Promise<string | null> => {
     setIsAuthSubmitting(true);
     justSignedInRef.current = true;
@@ -380,14 +424,99 @@ export default function App() {
       return null;
     } catch (error) {
       justSignedInRef.current = false;
-      const code = (error as { code?: string })?.code ?? '';
-      if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
-        return "Kirish oynasi yopildi. Davom etish uchun qaytadan urinib ko'ring.";
+      return mapFirebaseAuthError(error);
+    } finally {
+      setIsAuthSubmitting(false);
+    }
+  };
+
+  const handleEmailSignIn = async (
+    emailInput: string,
+    passwordInput: string
+  ): Promise<string | null> => {
+    const cleanEmail = emailInput.trim();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+      return "To'liq email manzilini kiriting (masalan: admin@worldskills.uz).";
+    }
+    if (passwordInput.length < 6) {
+      return "Parol kamida 6 ta belgidan iborat bo'lishi kerak.";
+    }
+    setIsAuthSubmitting(true);
+    justSignedInRef.current = true;
+    try {
+      await signInWithEmailPassword(cleanEmail, passwordInput);
+      return null;
+    } catch (error) {
+      justSignedInRef.current = false;
+      return mapFirebaseAuthError(error);
+    } finally {
+      setIsAuthSubmitting(false);
+    }
+  };
+
+  const handleEmailRegister = async (
+    emailInput: string,
+    passwordInput: string
+  ): Promise<string | null> => {
+    const cleanEmail = emailInput.trim();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+      return "To'liq email manzilini kiriting (masalan: ism@gmail.com).";
+    }
+    if (passwordInput.length < 6) {
+      return "Parol kamida 6 ta belgidan iborat bo'lishi kerak.";
+    }
+    setIsAuthSubmitting(true);
+    justSignedInRef.current = true;
+    try {
+      await registerWithEmailPassword(cleanEmail, passwordInput);
+      return null;
+    } catch (error) {
+      justSignedInRef.current = false;
+      return mapFirebaseAuthError(error);
+    } finally {
+      setIsAuthSubmitting(false);
+    }
+  };
+
+  const handleCheckVerification = async (): Promise<string | null> => {
+    setIsAuthSubmitting(true);
+    try {
+      const verified = await reloadAndVerifyCurrentUser();
+      if (!verified) {
+        return "Email hali tasdiqlanmagan. Pochtangizdagi tasdiqlash havolasini bosing va qayta tekshiring.";
       }
-      if (code === 'auth/popup-blocked') {
-        return "Brauzer qalqib chiquvchi oynani blokladi. Iltimos, popup oynaga ruxsat bering.";
-      }
-      return "Google orqali kirishda xatolik yuz berdi. Qaytadan urinib ko'ring.";
+      setManualEmailVerified(true);
+      return null;
+    } catch (error) {
+      return mapFirebaseAuthError(error);
+    } finally {
+      setIsAuthSubmitting(false);
+    }
+  };
+
+  const handleResendVerification = async (): Promise<string | null> => {
+    setIsAuthSubmitting(true);
+    try {
+      await resendVerificationEmail();
+      return null;
+    } catch (error) {
+      return mapFirebaseAuthError(error);
+    } finally {
+      setIsAuthSubmitting(false);
+    }
+  };
+
+  const handleResetPassword = async (emailInput: string): Promise<string | null> => {
+    const cleanEmail = emailInput.trim();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+      return "Parolni tiklash uchun avval email manzilingizni kiriting.";
+    }
+    setIsAuthSubmitting(true);
+    try {
+      await sendPasswordReset(cleanEmail);
+      return null;
+    } catch (error) {
+      return mapFirebaseAuthError(error);
     } finally {
       setIsAuthSubmitting(false);
     }
@@ -737,18 +866,24 @@ export default function App() {
 
       <AuthModal
         isOpen={authModalOpen}
+        needsEmailVerification={needsEmailVerification}
         needsProfileCompletion={needsProfileCompletion}
         initialFullName={firebaseUser?.displayName ?? ''}
         initialEmail={firebaseUser?.email ?? ''}
         isSubmitting={isAuthSubmitting}
         onClose={() => {
-          if (!needsProfileCompletion) {
+          if (!needsEmailVerification && !needsProfileCompletion) {
             setAuthModalOpen(false);
             setPendingCourseAfterAuth(null);
             justSignedInRef.current = false;
           }
         }}
         onGoogleSignIn={handleGoogleSignIn}
+        onEmailSignIn={handleEmailSignIn}
+        onEmailRegister={handleEmailRegister}
+        onResendVerification={handleResendVerification}
+        onCheckVerification={handleCheckVerification}
+        onResetPassword={handleResetPassword}
         onCompleteProfile={handleCompleteProfile}
         onSignOut={handleLogout}
       />
