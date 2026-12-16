@@ -11,6 +11,7 @@ import {
   Eye,
   FileText,
   FolderOpen,
+  KeyRound,
   Send,
   User as UserIcon,
   X,
@@ -27,10 +28,12 @@ import type {
 import { isProfileIncomplete, type UpdateProfilePayload } from '../utils/academyLogic';
 import { CATEGORY_LABELS, UZ_REGIONS, WORLDSKILLS_PROFESSIONS } from '../utils/i18n';
 import { CourseCoverArt } from './CourseCoverArt';
+import { ChangePasswordCard } from './ChangePasswordCard';
 
 interface StudentDashboardProps {
   lang: Language;
   student: User;
+  hasPasswordProvider: boolean;
   courses: Course[];
   enrollments: Enrollment[];
   applications: EnrollmentApplication[];
@@ -38,6 +41,11 @@ interface StudentDashboardProps {
   onBackToCatalog: () => void;
   onOpenCourse: (courseId: string) => void;
   onUpdateProfile: (payload: UpdateProfilePayload) => Promise<string | null>;
+  onChangePassword: (
+    currentPassword: string,
+    newPassword: string,
+    confirmPassword: string
+  ) => Promise<string | null>;
 }
 
 function getInitialPhone(user: User): string {
@@ -91,6 +99,7 @@ function buildDigitalCertificateSvgUrl(cert: Certificate, fallbackName: string):
 export function StudentDashboard({
   lang,
   student,
+  hasPasswordProvider,
   courses,
   enrollments,
   applications,
@@ -98,6 +107,7 @@ export function StudentDashboard({
   onBackToCatalog,
   onOpenCourse,
   onUpdateProfile,
+  onChangePassword,
 }: StudentDashboardProps) {
   const catLabels = CATEGORY_LABELS[lang];
 
@@ -105,6 +115,7 @@ export function StudentDashboard({
   const [isEditingProfile, setIsEditingProfile] = useState<boolean>(() =>
     isProfileIncomplete(student)
   );
+  const [isChangingPassword, setIsChangingPassword] = useState(false);
   const [fullName, setFullName] = useState(student.fullName);
   const [phone, setPhone] = useState(getInitialPhone(student));
   const [email, setEmail] = useState(getInitialEmail(student));
@@ -229,7 +240,7 @@ export function StudentDashboard({
                 .join(' · ')}
             </p>
           )}
-          <div className="mt-3">
+          <div className="mt-3 flex flex-wrap items-center gap-2.5">
             <button
               type="button"
               onClick={() =>
@@ -242,6 +253,20 @@ export function StudentDashboard({
                 {isEditingProfile
                   ? 'Tahrirlashni yopish'
                   : 'Shaxsiy ma’lumotlarni tahrirlash'}
+              </span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setIsChangingPassword((prev) => !prev)}
+              className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2 text-xs font-semibold text-[#0F172A] shadow-sm hover:border-[#5856D6]/40 hover:text-[#5856D6] transition-colors"
+            >
+              <KeyRound className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>
+                {isChangingPassword
+                  ? 'Parol oynasini yopish'
+                  : hasPasswordProvider
+                  ? 'Parolni o‘zgartirish'
+                  : 'Parol o‘rnatish'}
               </span>
             </button>
           </div>
@@ -268,6 +293,15 @@ export function StudentDashboard({
           </div>
         </div>
       </div>
+
+      {/* Change Password Card */}
+      {isChangingPassword && (
+        <ChangePasswordCard
+          hasPasswordProvider={hasPasswordProvider}
+          onChangePassword={onChangePassword}
+          onClose={() => setIsChangingPassword(false)}
+        />
+      )}
 
       {/* Personal Profile Editor */}
       {isEditingProfile && (

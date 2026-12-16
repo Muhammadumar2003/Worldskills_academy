@@ -17,13 +17,19 @@ import {
   type Unsubscribe,
 } from 'firebase/firestore';
 import {
+  EmailAuthProvider,
   createUserWithEmailAndPassword,
+  linkWithCredential,
+  reauthenticateWithCredential,
+  reauthenticateWithPopup,
   reload,
   sendEmailVerification,
   sendPasswordResetEmail,
   signInWithEmailAndPassword,
   signInWithPopup,
   signOut,
+  updatePassword,
+  type User as FirebaseUser,
 } from 'firebase/auth';
 import { getDownloadURL, ref, uploadBytes } from 'firebase/storage';
 import {
@@ -105,6 +111,45 @@ export async function sendPasswordReset(email: string): Promise<void> {
 
 export async function signOutAccount(): Promise<void> {
   await signOut(auth);
+}
+
+export function hasPasswordSignInProvider(user: FirebaseUser | null | undefined): boolean {
+  return Boolean(user?.providerData?.some((provider) => provider.providerId === 'password'));
+}
+
+export async function changeCurrentUserPassword(
+  currentPassword: string,
+  newPassword: string
+): Promise<void> {
+  const user = auth.currentUser;
+  if (!user || !user.email) {
+    throw Object.assign(new Error('No authenticated user'), { code: 'auth/user-not-found' });
+  }
+
+  if (hasPasswordSignInProvider(user)) {
+    const credential = EmailAuthProvider.credential(user.email, currentPassword);
+    await reauthenticateWithCredential(user, credential);
+    await updatePassword(user, newPassword);
+    return;
+  }
+
+  const passwordCred = EmailAuthProvider.credential(user.email, newPassword);
+  try {
+    await linkWithCredential(user, passwordCred);
+  } catch (error) {
+    const code = (error as { code?: string })?.code ?? '';
+    if (code === 'auth/requires-recent-login') {
+      await reauthenticateWithPopup(user, googleProvider);
+      await linkWithCredential(user, passwordCred);
+      return;
+    }
+    if (code === 'auth/provider-already-linked') {
+      await reauthenticateWithPopup(user, googleProvider);
+      await updatePassword(user, newPassword);
+      return;
+    }
+    throw error;
+  }
 }
 
 export function mapUserDoc(id: string, data: Record<string, unknown>): User {

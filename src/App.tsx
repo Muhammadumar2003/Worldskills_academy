@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { onAuthStateChanged, type User as FirebaseUser } from 'firebase/auth';
-import { CheckCircle2, Info, X } from 'lucide-react';
 import { ADMIN_EMAIL, auth } from './firebase';
 import { SEED_COURSES } from './data/seedData';
 import type {
@@ -19,6 +18,7 @@ import {
   filterCourses,
   getUserApplicationStatus,
   isUserEnrolled,
+  validatePasswordChange,
   type CourseInput,
   type ReviewInput,
   type UpdateProfilePayload,
@@ -27,6 +27,7 @@ import {
 import {
   approveApplicationDoc,
   assignUserToCourseDoc,
+  changeCurrentUserPassword,
   createApplicationDoc,
   createReviewDoc,
   deleteCertificateDoc,
@@ -34,6 +35,7 @@ import {
   deleteReviewDoc,
   ensureSeedCourseForAdmin,
   fetchCoursePrivateAccess,
+  hasPasswordSignInProvider,
   registerWithEmailPassword,
   rejectApplicationDoc,
   reloadAndVerifyCurrentUser,
@@ -64,12 +66,6 @@ import { AuthModal } from './components/AuthModal';
 import { StudentDashboard } from './components/StudentDashboard';
 import { AdminDashboard } from './components/AdminDashboard';
 
-interface ToastMessage {
-  id: number;
-  text: string;
-  tone: 'success' | 'info';
-}
-
 const PUBLIC_PREVIEW_COURSES: Course[] = SEED_COURSES.map((course) => ({
   ...course,
   materials: [],
@@ -80,6 +76,7 @@ export default function App() {
   const [authReady, setAuthReady] = useState(false);
   const [firebaseUser, setFirebaseUser] = useState<FirebaseUser | null>(null);
   const [manualEmailVerified, setManualEmailVerified] = useState(false);
+  const [passwordProviderTick, setPasswordProviderTick] = useState(0);
   const [ownProfile, setOwnProfile] = useState<User | null>(null);
   const [profileLoaded, setProfileLoaded] = useState(false);
   const [adminFlag, setAdminFlag] = useState(false);
@@ -107,21 +104,10 @@ export default function App() {
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [isAuthSubmitting, setIsAuthSubmitting] = useState(false);
   const [pendingCourseAfterAuth, setPendingCourseAfterAuth] = useState<string | null>(null);
-  const [toast, setToast] = useState<ToastMessage | null>(null);
 
   const adminSeededRef = useRef(false);
   const creatingAdminProfileRef = useRef(false);
   const justSignedInRef = useRef(false);
-
-  const showToast = (text: string, tone: 'success' | 'info' = 'success') => {
-    setToast({ id: Date.now(), text, tone });
-  };
-
-  useEffect(() => {
-    if (!toast) return;
-    const timer = setTimeout(() => setToast(null), 5000);
-    return () => clearTimeout(timer);
-  }, [toast]);
 
   // 1. Firebase Auth listener
   useEffect(() => {
@@ -166,6 +152,10 @@ export default function App() {
   );
   const isVerifiedAuth = Boolean(authReady && firebaseUser && isEmailVerified);
   const needsEmailVerification = Boolean(authReady && firebaseUser && !isEmailVerified);
+  const hasPasswordProvider = useMemo(
+    () => Boolean(passwordProviderTick >= 0 && hasPasswordSignInProvider(firebaseUser)),
+    [firebaseUser, passwordProviderTick]
+  );
 
   // 3. Own profile & admin flag listeners
   useEffect(() => {
@@ -241,9 +231,6 @@ export default function App() {
     if (isAdmin) {
       setPendingCourseAfterAuth(null);
       setActiveView('admin');
-      showToast(
-        `Xush kelibsiz, ${ownProfile?.fullName || firebaseUser.displayName || 'Admin'}! Admin panel ochildi.`
-      );
       return;
     }
 
@@ -252,9 +239,6 @@ export default function App() {
       setPendingCourseAfterAuth(null);
       setSelectedCourseId(targetCourseId);
       setActiveView('course');
-      showToast(`Xush kelibsiz, ${ownProfile?.fullName}! Endi kursga ariza yuborishingiz mumkin.`);
-    } else {
-      showToast(`Xush kelibsiz, ${ownProfile?.fullName}!`);
     }
   }, [
     isVerifiedAuth,
@@ -410,6 +394,9 @@ export default function App() {
     if (code === 'auth/weak-password') {
       return "Parol kamida 6 ta belgidan iborat bo'lishi kerak.";
     }
+    if (code === 'auth/requires-recent-login') {
+      return "Xavfsizlik uchun tizimdan chiqib qayta kiring va yana urinib ko'ring.";
+    }
     if (code === 'auth/too-many-requests') {
       return "Juda ko'p urinish bo'ldi. Biroz kutib qayta urinib ko'ring.";
     }
@@ -540,16 +527,8 @@ export default function App() {
         setPendingCourseAfterAuth(null);
         setSelectedCourseId(targetCourseId);
         setActiveView('course');
-        showToast(
-          "Tabriklaymiz! Endi ariza yuborishingiz va «Mening kurslarim» bo'limida qolgan ma'lumotlaringizni to'ldirishingiz mumkin."
-        );
       } else {
         setActiveView(isAdmin ? 'admin' : 'student');
-        showToast(
-          isAdmin
-            ? `Xush kelibsiz, ${payload.fullName}!`
-            : `Xush kelibsiz, ${payload.fullName}! Shaxsiy kabinetingizda qolgan ma'lumotlarni to'ldirishingiz mumkin.`
-        );
       }
       return null;
     } finally {
@@ -564,7 +543,6 @@ export default function App() {
     if (activeView === 'student' || activeView === 'admin') {
       setActiveView('landing');
     }
-    showToast('Tizimdan chiqdingiz.', 'info');
   };
 
   const handleRequestEnroll = async (courseId: string) => {
@@ -576,27 +554,15 @@ export default function App() {
 
     const existingStatus = getUserApplicationStatus(applications, currentUser.id, courseId);
     if (existingStatus === 'pending') {
-      showToast("Bu kursga arizangiz allaqachon ko'rib chiqilmoqda.", 'info');
       return;
     }
 
-    const res = await createApplicationDoc(currentUser.id, courseId);
-    if (res.created) {
-      showToast(
-        "Arizangiz qabul qilindi! Admin tasdiqlashidan so'ng kurs materiallari ochiladi."
-      );
-    } else if (res.reason === 'not_seeded') {
-      showToast(
-        "Kurs katalogi hali faollashtirilmagan. Admin tizimga bir marta kirishi bilan ariza qabul qilinadi.",
-        'info'
-      );
-    }
+    await createApplicationDoc(currentUser.id, courseId);
   };
 
   const handleCreateCourse = async (input: CourseInput): Promise<string | null> => {
     const err = await saveCourseDoc(null, input);
     if (err) return err;
-    showToast(`«${input.title}» kursi muvaffaqiyatli qo'shildi va katalogga chiqarildi!`);
     return null;
   };
 
@@ -613,7 +579,6 @@ export default function App() {
         materials: input.materials,
       },
     }));
-    showToast(`«${input.title}» kursi yangilandi.`);
     return null;
   };
 
@@ -624,7 +589,6 @@ export default function App() {
       delete next[courseId];
       return next;
     });
-    showToast("Kurs o'chirildi.", 'info');
   };
 
   const handleApproveApplication = async (
@@ -633,12 +597,10 @@ export default function App() {
     courseId: string
   ) => {
     await approveApplicationDoc(applicationId, userId, courseId);
-    showToast("Ariza tasdiqlandi! Talabaga kurs materiallari va Telegram guruh ochildi.");
   };
 
   const handleRejectApplication = async (applicationId: string) => {
     await rejectApplicationDoc(applicationId);
-    showToast('Ariza rad etildi.', 'info');
   };
 
   const handleAssignUser = async (userId: string, courseId: string): Promise<boolean> => {
@@ -655,7 +617,6 @@ export default function App() {
   const handleRemoveUserEnrollment = async (userId: string, courseId: string) => {
     const course = courses.find((c) => c.id === courseId);
     await removeUserFromCourseDoc(userId, courseId, course?.studentsCount ?? 1);
-    showToast('Talaba kursdan chiqarildi.', 'info');
   };
 
   const handleUploadCertificate = async (
@@ -664,48 +625,65 @@ export default function App() {
   ): Promise<string | null> => {
     const err = await uploadCertificateDoc(payload, file);
     if (err) return err;
-    showToast('Sertifikat muvaffaqiyatli yuklandi va talaba kabinetiga yuborildi.');
     return null;
   };
 
   const handleDeleteCertificate = async (certificateId: string) => {
     await deleteCertificateDoc(certificateId);
-    showToast("Sertifikat o'chirildi.", 'info');
   };
 
   const handleToggleAdmin = async (targetUser: User, grant: boolean) => {
     if (targetUser.email?.toLowerCase() === ADMIN_EMAIL && !grant) {
-      showToast("Asosiy admin huquqini olib bo'lmaydi.", 'info');
       return;
     }
     await toggleAdminGrantDoc(targetUser, grant);
-    showToast(
-      grant
-        ? `${targetUser.fullName}ga admin huquqi berildi.`
-        : `${targetUser.fullName}dan admin huquqi olindi.`,
-      'info'
-    );
   };
 
   const handleSubmitReview = async (input: ReviewInput): Promise<string | null> => {
     if (!currentUser) return 'Fikr qoldirish uchun tizimga kiring.';
     const err = await createReviewDoc(currentUser.id, currentUser.fullName, input);
     if (err) return err;
-    showToast("Fikringiz muvaffaqiyatli qo'shildi! Rahmat.");
     return null;
   };
 
   const handleDeleteReview = async (reviewId: string) => {
     await deleteReviewDoc(reviewId);
-    showToast("Fikr o'chirildi.", 'info');
   };
 
   const handleUpdateProfile = async (payload: UpdateProfilePayload): Promise<string | null> => {
     if (!currentUser) return 'Tizimga kiring.';
     const err = await saveUserProfileDoc(currentUser.id, payload, false, currentUser.role);
     if (err) return err;
-    showToast("Shaxsiy ma'lumotlaringiz saqlandi.");
     return null;
+  };
+
+  const handleChangePassword = async (
+    currentPassword: string,
+    newPassword: string,
+    confirmPassword: string
+  ): Promise<string | null> => {
+    const validationErr = validatePasswordChange({
+      currentPassword,
+      newPassword,
+      confirmPassword,
+      requiresCurrentPassword: hasPasswordProvider,
+    });
+    if (validationErr) return validationErr;
+
+    try {
+      await changeCurrentUserPassword(currentPassword, newPassword);
+      setPasswordProviderTick((n) => n + 1);
+      return null;
+    } catch (error) {
+      const code = (error as { code?: string })?.code ?? '';
+      if (
+        code === 'auth/invalid-credential' ||
+        code === 'auth/wrong-password'
+      ) {
+        return "Joriy parol noto'g'ri.";
+      }
+      return mapFirebaseAuthError(error);
+    }
   };
 
   return (
@@ -735,30 +713,6 @@ export default function App() {
         }}
         onLogout={() => void handleLogout()}
       />
-
-      {/* Toast Notification */}
-      {toast && (
-        <div
-          role="status"
-          aria-live="polite"
-          className="fixed bottom-5 right-5 z-50 flex max-w-md items-start gap-3 rounded-2xl bg-[#0B1026] px-4 py-3.5 text-sm font-medium text-white shadow-xl ring-1 ring-white/15"
-        >
-          {toast.tone === 'success' ? (
-            <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-emerald-400" aria-hidden="true" />
-          ) : (
-            <Info className="mt-0.5 h-5 w-5 shrink-0 text-indigo-300" aria-hidden="true" />
-          )}
-          <span className="leading-snug">{toast.text}</span>
-          <button
-            type="button"
-            onClick={() => setToast(null)}
-            aria-label="Xabarni yopish"
-            className="ml-1 rounded-lg p-0.5 text-slate-400 hover:text-white"
-          >
-            <X className="h-4 w-4" aria-hidden="true" />
-          </button>
-        </div>
-      )}
 
       <div className="flex-1">
         {activeView === 'landing' && (
@@ -814,6 +768,7 @@ export default function App() {
           <StudentDashboard
             lang={lang}
             student={currentUser}
+            hasPasswordProvider={hasPasswordProvider}
             courses={courses}
             enrollments={enrollments}
             applications={applications}
@@ -821,6 +776,7 @@ export default function App() {
             onBackToCatalog={navigateHome}
             onOpenCourse={openCourse}
             onUpdateProfile={handleUpdateProfile}
+            onChangePassword={handleChangePassword}
           />
         )}
 
@@ -828,6 +784,7 @@ export default function App() {
           <AdminDashboard
             lang={lang}
             state={state}
+            hasPasswordProvider={hasPasswordProvider}
             initialEditingCourseId={adminEditingCourseId}
             onBackToCatalog={navigateHome}
             onCreateCourse={handleCreateCourse}
@@ -841,6 +798,7 @@ export default function App() {
             onDeleteCertificate={handleDeleteCertificate}
             onToggleAdmin={handleToggleAdmin}
             onOpenCourse={openCourse}
+            onChangePassword={handleChangePassword}
           />
         )}
       </div>

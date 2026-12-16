@@ -21,6 +21,7 @@ import {
   updateCourse,
   updateUserProfile,
   uploadCertificate,
+  validatePasswordChange,
 } from './academyLogic';
 
 test('seed data contains only Fergana national expert course priced at 2M UZS and empty initial reviews', () => {
@@ -366,6 +367,65 @@ test('isProfileIncomplete detects missing dashboard profile fields and clears on
       organization: 'Farg‘ona Politexnika Instituti',
     }),
     false
+  );
+});
+
+test('validatePasswordChange enforces current password, length, match, and uniqueness', () => {
+  assert.ok(
+    validatePasswordChange({
+      currentPassword: '',
+      newPassword: 'newpassword1',
+      confirmPassword: 'newpassword1',
+      requiresCurrentPassword: true,
+    })
+  );
+
+  assert.ok(
+    validatePasswordChange({
+      currentPassword: 'oldpassword',
+      newPassword: '123',
+      confirmPassword: '123',
+      requiresCurrentPassword: true,
+    })
+  );
+
+  assert.ok(
+    validatePasswordChange({
+      currentPassword: 'oldpassword',
+      newPassword: 'newpassword1',
+      confirmPassword: 'newpassword2',
+      requiresCurrentPassword: true,
+    })
+  );
+
+  assert.ok(
+    validatePasswordChange({
+      currentPassword: 'samepassword',
+      newPassword: 'samepassword',
+      confirmPassword: 'samepassword',
+      requiresCurrentPassword: true,
+    })
+  );
+
+  assert.equal(
+    validatePasswordChange({
+      currentPassword: 'oldpassword',
+      newPassword: 'newpassword1',
+      confirmPassword: 'newpassword1',
+      requiresCurrentPassword: true,
+    }),
+    null
+  );
+
+  // Google-only users setting a password for the first time do not need currentPassword
+  assert.equal(
+    validatePasswordChange({
+      currentPassword: '',
+      newPassword: 'newpassword1',
+      confirmPassword: 'newpassword1',
+      requiresCurrentPassword: false,
+    }),
+    null
   );
 });
 

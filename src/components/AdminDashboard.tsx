@@ -9,6 +9,7 @@ import {
   Download,
   Edit3,
   FileText,
+  KeyRound,
   Plus,
   Send,
   Shield,
@@ -36,10 +37,12 @@ import {
   type UploadCertificatePayload,
 } from '../utils/academyLogic';
 import { ADMIN_EMAIL } from '../firebase';
+import { ChangePasswordCard } from './ChangePasswordCard';
 
 interface AdminDashboardProps {
   lang: Language;
   state: AcademyState;
+  hasPasswordProvider: boolean;
   initialEditingCourseId?: string | null;
   onBackToCatalog: () => void;
   onCreateCourse: (input: CourseInput) => Promise<string | null>;
@@ -56,6 +59,11 @@ interface AdminDashboardProps {
   onDeleteCertificate: (certificateId: string) => Promise<void>;
   onToggleAdmin: (targetUser: User, grant: boolean) => Promise<void>;
   onOpenCourse: (courseId: string) => void;
+  onChangePassword: (
+    currentPassword: string,
+    newPassword: string,
+    confirmPassword: string
+  ) => Promise<string | null>;
 }
 
 const THUMBNAIL_PRESETS = [
@@ -127,6 +135,7 @@ function courseToForm(course: Course): CourseInput {
 export function AdminDashboard({
   lang,
   state,
+  hasPasswordProvider,
   initialEditingCourseId,
   onBackToCatalog,
   onCreateCourse,
@@ -140,9 +149,11 @@ export function AdminDashboard({
   onDeleteCertificate,
   onToggleAdmin,
   onOpenCourse,
+  onChangePassword,
 }: AdminDashboardProps) {
   const catLabels = CATEGORY_LABELS[lang];
   const [activeTab, setActiveTab] = useState<'courses' | 'users' | 'certificates'>('courses');
+  const [isChangingPassword, setIsChangingPassword] = useState(false);
 
   // Course editor state
   const initialCourse = initialEditingCourseId
@@ -465,8 +476,28 @@ export function AdminDashboard({
             <Award className="h-4 w-4" aria-hidden="true" />
             <span>Sertifikatlar ({state.certificates.length})</span>
           </button>
+          <button
+            type="button"
+            onClick={() => setIsChangingPassword((prev) => !prev)}
+            className={`flex items-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold transition-colors whitespace-nowrap ${
+              isChangingPassword
+                ? 'bg-[#0B1026] text-white'
+                : 'text-slate-600 hover:text-[#0F172A]'
+            }`}
+          >
+            <KeyRound className="h-4 w-4" aria-hidden="true" />
+            <span>{hasPasswordProvider ? 'Parolni o‘zgartirish' : 'Parol o‘rnatish'}</span>
+          </button>
         </div>
       </div>
+
+      {isChangingPassword && (
+        <ChangePasswordCard
+          hasPasswordProvider={hasPasswordProvider}
+          onChangePassword={onChangePassword}
+          onClose={() => setIsChangingPassword(false)}
+        />
+      )}
 
       {/* TAB 1: KURSLAR BOSHQARUVI */}
       {activeTab === 'courses' && (

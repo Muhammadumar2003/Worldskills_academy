@@ -660,3 +660,26 @@ export function isProfileIncomplete(user: User): boolean {
   );
 }
 
+export interface PasswordChangeInput {
+  currentPassword: string;
+  newPassword: string;
+  confirmPassword: string;
+  requiresCurrentPassword: boolean;
+}
+
+export function validatePasswordChange(input: PasswordChangeInput): string | null {
+  if (input.requiresCurrentPassword && !input.currentPassword) {
+    return 'Joriy parolni kiriting.';
+  }
+  if (input.newPassword.length < 6) {
+    return "Yangi parol kamida 6 ta belgidan iborat bo'lishi kerak.";
+  }
+  if (input.newPassword !== input.confirmPassword) {
+    return 'Yangi parol va tasdiqlash paroli mos kelmadi.';
+  }
+  if (input.requiresCurrentPassword && input.currentPassword === input.newPassword) {
+    return 'Yangi parol joriy paroldan farq qilishi kerak.';
+  }
+  return null;
+}
+
