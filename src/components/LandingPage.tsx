@@ -8,7 +8,6 @@ import {
   Quote,
   Star,
   Trash2,
-  Users,
 } from 'lucide-react';
 import type {
   CategoryItem,
@@ -147,12 +146,11 @@ export function LandingPage({
         {/* Floating Value-Prop Bar overlapping bottom of Hero */}
         <div className="relative z-10 mx-auto -mt-14 max-w-7xl px-4 sm:px-6 lg:px-8">
           <div className="rounded-2xl bg-white p-6 shadow-md ring-1 ring-slate-200/70 sm:p-8">
-            <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-4">
+            <div className="grid grid-cols-1 gap-6 md:grid-cols-3">
               {[
                 { Icon: Layers, ...t.pillars[0] },
-                { Icon: Users, ...t.pillars[1] },
-                { Icon: Award, ...t.pillars[2] },
-                { Icon: Clock, ...t.pillars[3] },
+                { Icon: Award, ...t.pillars[1] },
+                { Icon: Clock, ...t.pillars[2] },
               ].map((pillar) => (
                 <div key={pillar.title} className="flex items-start gap-4">
                   <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#5856D6]/10 text-[#5856D6]">
@@ -209,7 +207,6 @@ export function LandingPage({
             <h2 className="font-display text-2xl font-bold tracking-tight text-[#0F172A] sm:text-3xl">
               {t.catalogTitle}
             </h2>
-            <p className="mt-2 text-base text-[#64748B]">{t.catalogSubtitle}</p>
           </div>
 
           {/* Interactive Category Filter Buttons */}

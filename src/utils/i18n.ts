@@ -85,10 +85,6 @@ export const UI_COPY = {
         desc: 'Real musobaqa topshiriqlari va amaliy modullar',
       },
       {
-        title: 'WorldSkills Uzbekistan texnik delegati',
-        desc: "Kurslar WorldSkills Uzbekistan texnik delegati Dadaxon Hushmurodovning o'zlari tomonidan olib borilishi",
-      },
-      {
         title: 'Kurs oxirida sertifikat',
         desc: 'Kursni muvaffaqiyatli yakunlaganlarga rasmiy sertifikat beriladi',
       },
@@ -118,7 +114,6 @@ export const UI_COPY = {
       },
     ],
     catalogTitle: 'Barcha kurslar',
-    catalogSubtitle: "Xalqaro WorldSkills (WSOS) metodologiyasi asosida tayyorlangan o'quv dasturi",
     freeLabel: 'Bepul',
     currencyLabel: "so'm",
     emptySearch: "So'rovingiz bo'yicha kurslar topilmadi. Filtrlarni tozalab qayta urinib ko'ring.",
@@ -153,10 +148,6 @@ export const UI_COPY = {
         desc: 'Реальные конкурсные задания и практические модули',
       },
       {
-        title: 'Технический делегат WorldSkills Uzbekistan',
-        desc: 'Курсы лично ведёт технический делегат WorldSkills Uzbekistan Дадахон Хушмуродов',
-      },
-      {
         title: 'Сертификат по окончании курса',
         desc: 'Официальный сертификат после успешного завершения программы',
       },
@@ -186,7 +177,6 @@ export const UI_COPY = {
       },
     ],
     catalogTitle: 'Все курсы',
-    catalogSubtitle: 'Учебная программа, разработанная по методологии WorldSkills (WSOS)',
     freeLabel: 'Бесплатно',
     currencyLabel: 'сум',
     emptySearch: 'По вашему запросу курсы не найдены. Попробуйте сбросить фильтры.',
