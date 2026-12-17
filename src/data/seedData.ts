@@ -97,6 +97,75 @@ export const SEED_COURSES: Course[] = [
     telegramLink: 'https://t.me/+WSFerganaExperts2026',
     createdAt: '2026-10-01T10:00:00Z',
   },
+  {
+    id: 'course-samarkand-culinary-unwto',
+    title: 'Samarqandda Oshpazlik Kurslari (WorldSkills & UN Tourism)',
+    skillCode: 'WSOS-34',
+    category: 'WorldSkills milliy eksperti',
+    instructor: 'WorldSkills Uzbekistan & UN Tourism',
+    instructorTitle: 'Xalqaro turizm akademiyasi — Samarqand kampusi',
+    rating: 5.0,
+    studentsCount: 0,
+    duration: '1–3 oy',
+    price: 0,
+    thumbnail: 'svg:hospitality',
+    shortDescription:
+      "WorldSkills Uzbekistan Academy va Samarqand UN Tourism (UNWTO) akademiyasi hamkorligida oshpazlarni WorldSkills metodikasi asosida tayyorlash va malakasini oshirish kurslari. Boshlang‘ich (3 oy), malaka oshirish (1 oy) va chuqurlashtirilgan (2 oy) yo‘nalishlar; kunduzgi va kechki guruhlarda 15 nafargacha tinglovchi.",
+    worldSkillsOverview:
+      "WorldSkills Uzbekistan Academy hamda Samarqand UN Tourism (UNWTO) akademiyasi hamkorligida oshpazlarni xalqaro standartlar asosida tayyorlash va malakasini oshirish dasturi.\n\nO‘quv yo‘nalishlari va mashg‘ulotlar: Boshlang‘ich kasbiy tayyorlash (3 oy), Malaka oshirish (1 oy) va Chuqurlashtirilgan malaka oshirish (2 oy). Darslar kunduzgi va kechki guruhlarda olib borilib, har bir guruhda atigi 15 nafar tinglovchi qatnashadi.\n\nDastur ustunliklari: WorldSkills xalqaro kasbiy standartlari (WSOS) asosida tayyorgarlik, zamonaviy oshpazlik texnologiyalari, milliy va xalqaro gastronomiya, amaliy mashg‘ulotlar, individual yondashuv, kasbiy kompetensiyalarni mustaqil baholash, sertifikatlash va SkillsPassport olish hamda milliy va xalqaro chempionatlarga tayyorlanish imkoniyati.\n\nMuhim sanalar va manzil: Ro‘yxatdan o‘tish 2026-yil 16-dekabrdan, o‘qish 2027-yil 4-yanvardan boshlanadi. Manzil: Samarqand shahri, Bobur Mirzo ko‘chasi, 3A-uy (mo‘ljal: Universitet xiyoboni, «Ipak yo‘li» turizm va madaniy meros xalqaro universiteti yaqinida, Xalqaro turizm akademiyasi — Samarqand kampusi).\n\nRo‘yxatdan o‘tish: Instagram Direct (https://ig.me/m/worldskillsuzbekistan) orqali «OSHPAZ» so‘zini yuboring yoki bevosita elektron anketani to‘ldiring: https://docs.google.com/forms/d/e/1FAIpQLSceupOeSxKwOpfDfXdwWGGdTAkhvA0obL7oKBr6sYcUQi4OpA/viewform",
+    targetSkills: [
+      'WorldSkills xalqaro kasbiy standartlari (WSOS) asosida oshpazlik amaliyoti',
+      'Zamonaviy oshpazlik texnologiyalari va oshxona jarayonlarini boshqarish',
+      'Milliy va xalqaro gastronomiya taomlarini standart asosida tayyorlash',
+      'SkillsPassport sertifikatlash va milliy/xalqaro chempionatlarga tayyorgarlik',
+    ],
+    syllabus: [
+      {
+        id: 'smk-cook-1',
+        title: '1-yo‘nalish: Boshlang‘ich kasbiy tayyorlash',
+        duration: '3 oy',
+        summary:
+          "Kunduzgi va kechki guruhlarda (15 nafargacha) WSOS asoslari, sanitariya-gigiyena me’yorlari, zamonaviy oshpazlik texnologiyalari va milliy gastronomiya amaliyoti.",
+      },
+      {
+        id: 'smk-cook-2',
+        title: '2-yo‘nalish: Malaka oshirish kursi',
+        duration: '1 oy',
+        summary:
+          "Amaliyotchi oshpazlar uchun xalqaro gastronomiya texnikalari, individual yondashuv va kasbiy kompetensiyalarni mustaqil baholash bosqichi.",
+      },
+      {
+        id: 'smk-cook-3',
+        title: '3-yo‘nalish: Chuqurlashtirilgan malaka oshirish va SkillsPassport',
+        duration: '2 oy',
+        summary:
+          "WorldSkills chempionat modullari bo‘yicha intensiv amaliyot, yakuniy mustaqil baholash, sertifikatlash va SkillsPassport rasmiylashtirish.",
+      },
+    ],
+    materials: [
+      {
+        id: 'mat-smk-form',
+        title: 'Elektron anketa: Samarqand oshpazlik kurslariga ro‘yxatdan o‘tish',
+        type: 'pdf',
+        durationOrSize: 'Google Forms',
+        url: 'https://docs.google.com/forms/d/e/1FAIpQLSceupOeSxKwOpfDfXdwWGGdTAkhvA0obL7oKBr6sYcUQi4OpA/viewform',
+        description:
+          "2026-yil 16-dekabrdan boshlab qabul uchun rasmiy elektron ariza shakli (o‘qish 2027-yil 4-yanvardan).",
+      },
+      {
+        id: 'mat-smk-ig',
+        title: 'Instagram Direct chatbot (@worldskillsuzbekistan — «OSHPAZ»)',
+        type: 'criteria',
+        durationOrSize: 'Instagram DM',
+        url: 'https://ig.me/m/worldskillsuzbekistan',
+        description:
+          "Instagram Direct orqali OSHPAZ so‘zini yuboring — chatbot avtomatik tarzda ma’lumot va elektron anketani taqdim etadi.",
+      },
+    ],
+    telegramLink:
+      'https://docs.google.com/forms/d/e/1FAIpQLSceupOeSxKwOpfDfXdwWGGdTAkhvA0obL7oKBr6sYcUQi4OpA/viewform',
+    createdAt: '2026-12-16T09:00:00Z',
+  },
 ];
 
 export const SEED_USERS: User[] = [

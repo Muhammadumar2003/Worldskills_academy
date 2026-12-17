@@ -39,6 +39,7 @@ import {
   ensureSeedCourseForAdmin,
   fetchCoursePrivateAccess,
   hasPasswordSignInProvider,
+  isSeedCourseMarkedDeleted,
   registerWithEmailPassword,
   rejectApplicationDoc,
   reloadAndVerifyCurrentUser,
@@ -332,9 +333,18 @@ export default function App() {
 
   const rawCourses: Course[] = useMemo(() => {
     if (!coursesLoadedFromDb || firestoreCourses.length === 0) {
-      return PUBLIC_PREVIEW_COURSES;
+      return PUBLIC_PREVIEW_COURSES.filter((c) => !isSeedCourseMarkedDeleted(c.id));
     }
-    return firestoreCourses;
+    const existingIds = new Set(firestoreCourses.map((c) => c.id));
+    const missingSeeds = PUBLIC_PREVIEW_COURSES.filter(
+      (c) => !existingIds.has(c.id) && !isSeedCourseMarkedDeleted(c.id)
+    );
+    if (missingSeeds.length === 0) {
+      return firestoreCourses;
+    }
+    return [...missingSeeds, ...firestoreCourses].sort((a, b) =>
+      b.createdAt.localeCompare(a.createdAt)
+    );
   }, [coursesLoadedFromDb, firestoreCourses]);
 
   const courses: Course[] = useMemo(

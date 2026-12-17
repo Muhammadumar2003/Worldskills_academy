@@ -122,7 +122,7 @@ export function CourseDetailView({
                 <h2 className="font-display text-lg font-bold text-[#0F172A]">
                   WorldSkills kompetensiyasi haqida
                 </h2>
-                <p className="mt-2.5 text-sm leading-relaxed text-slate-600 sm:text-base">
+                <p className="mt-2.5 text-sm leading-relaxed text-slate-600 sm:text-base whitespace-pre-line [overflow-wrap:anywhere]">
                   {course.worldSkillsOverview}
                 </p>
               </div>

@@ -26,14 +26,28 @@ import {
   validatePasswordChange,
 } from './academyLogic';
 
-test('seed data contains only Fergana national expert course priced at 2M UZS and empty initial reviews', () => {
-  assert.equal(INITIAL_ACADEMY_STATE.courses.length, 1);
+test('seed data contains Fergana expert and Samarkand UN Tourism culinary courses with valid bounds', () => {
+  assert.equal(INITIAL_ACADEMY_STATE.courses.length, 2);
   assert.equal(
     INITIAL_ACADEMY_STATE.courses[0].title,
     "WorldSkills milliy ekspertlik asoslari Farg'ona"
   );
   assert.equal(INITIAL_ACADEMY_STATE.courses[0].price, 2000000);
   assert.equal(INITIAL_ACADEMY_STATE.courses[0].instructor, 'Dadaxon Hushmurodov');
+
+  const samarkand = INITIAL_ACADEMY_STATE.courses.find(
+    (c) => c.id === 'course-samarkand-culinary-unwto'
+  );
+  assert.ok(samarkand);
+  assert.equal(samarkand.skillCode, 'WSOS-34');
+  assert.equal(samarkand.category, 'WorldSkills milliy eksperti');
+  assert.equal(samarkand.thumbnail, 'svg:hospitality');
+  assert.ok(samarkand.shortDescription.length <= 600);
+  assert.ok(samarkand.worldSkillsOverview.length <= 2000);
+  assert.ok(samarkand.telegramLink.length >= 8 && samarkand.telegramLink.length <= 300);
+  assert.equal(samarkand.syllabus.length, 3);
+  assert.equal(samarkand.materials.length, 2);
+
   assert.equal(INITIAL_ACADEMY_STATE.reviews.length, 0);
 
   const students = INITIAL_ACADEMY_STATE.users.filter((u) => u.role === 'student');
@@ -44,18 +58,22 @@ test('seed data contains only Fergana national expert course priced at 2M UZS an
 
 test('filterCourses filters by category and search query', () => {
   const all = filterCourses(INITIAL_ACADEMY_STATE.courses, 'all', '');
-  assert.equal(all.length, 1);
+  assert.equal(all.length, 2);
 
   const expOnly = filterCourses(
     INITIAL_ACADEMY_STATE.courses,
     'WorldSkills milliy eksperti',
     ''
   );
-  assert.equal(expOnly.length, 1);
+  assert.equal(expOnly.length, 2);
 
   const ferganaSearch = filterCourses(INITIAL_ACADEMY_STATE.courses, 'all', "Farg'ona");
   assert.equal(ferganaSearch.length, 1);
   assert.equal(ferganaSearch[0].id, 'course-national-expert-fergana');
+
+  const samarkandSearch = filterCourses(INITIAL_ACADEMY_STATE.courses, 'all', 'Samarqand');
+  assert.equal(samarkandSearch.length, 1);
+  assert.equal(samarkandSearch[0].id, 'course-samarkand-culinary-unwto');
 });
 
 test('formatPriceUZS formats free and paid courses cleanly', () => {
@@ -239,7 +257,7 @@ test('admin createCourse and updateCourse persist telegram link and materials', 
 
   assert.equal(created.error, undefined);
   assert.ok(created.course);
-  assert.equal(created.state.courses.length, 2);
+  assert.equal(created.state.courses.length, INITIAL_ACADEMY_STATE.courses.length + 1);
   assert.equal(created.course.telegramLink, 'https://t.me/+WSCNC06');
 
   const updated = updateCourse(created.state, created.course.id, {

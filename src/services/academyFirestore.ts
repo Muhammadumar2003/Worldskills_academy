@@ -454,9 +454,29 @@ export async function fetchCoursePrivateAccess(
   }
 }
 
+const DELETED_SEED_PREFIX = 'ws_deleted_seed_';
+
+export function isSeedCourseMarkedDeleted(courseId: string): boolean {
+  if (typeof window === 'undefined') return false;
+  try {
+    return window.localStorage.getItem(`${DELETED_SEED_PREFIX}${courseId}`) === '1';
+  } catch {
+    return false;
+  }
+}
+
+export function markSeedCourseDeleted(courseId: string): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(`${DELETED_SEED_PREFIX}${courseId}`, '1');
+  } catch {
+    // ignore storage access errors
+  }
+}
+
 export async function ensureSeedCourseForAdmin(): Promise<void> {
-  const seed = SEED_COURSES[0];
-  if (seed) {
+  for (const seed of SEED_COURSES) {
+    if (isSeedCourseMarkedDeleted(seed.id)) continue;
     const courseRef = doc(db, 'courses', seed.id);
     try {
       const existingSnap = await getDoc(courseRef);
@@ -472,7 +492,7 @@ export async function ensureSeedCourseForAdmin(): Promise<void> {
           studentsCount: seed.studentsCount,
           duration: clampStr(seed.duration, 60),
           price: seed.price,
-          thumbnail: clampStr(seed.thumbnail, 500),
+          thumbnail: clampStr(seed.thumbnail, 200000),
           shortDescription: clampStr(seed.shortDescription, 600),
           worldSkillsOverview: clampStr(seed.worldSkillsOverview, 2000),
           targetSkills: seed.targetSkills.slice(0, 20),
@@ -940,6 +960,7 @@ export async function deleteCourseDoc(courseId: string): Promise<void> {
     batch.delete(doc(db, 'courses', courseId, 'private', 'access'));
     batch.delete(doc(db, 'courses', courseId));
     await batch.commit();
+    markSeedCourseDeleted(courseId);
   } catch (error) {
     handleFirestoreError(error, OperationType.DELETE, path);
   }
