@@ -51,11 +51,12 @@ import type {
   StudentReview,
   User,
 } from '../types/academy';
-import type {
-  CourseInput,
-  ReviewInput,
-  UpdateProfilePayload,
-  UploadCertificatePayload,
+import {
+  validateCourseThumbnail,
+  type CourseInput,
+  type ReviewInput,
+  type UpdateProfilePayload,
+  type UploadCertificatePayload,
 } from '../utils/academyLogic';
 
 function toIsoString(value: unknown): string {
@@ -644,14 +645,68 @@ export async function removeUserFromCourseDoc(
   }
 }
 
+export async function uploadCourseCoverFile(
+  courseKey: string,
+  file: File
+): Promise<{ url?: string; error?: string }> {
+  if (!file.type.startsWith('image/')) {
+    return { error: 'Faqat rasm faylini (JPG, PNG, WEBP) yuklash mumkin.' };
+  }
+  if (file.size > 5 * 1024 * 1024) {
+    return { error: 'Rasm hajmi 5 MB dan oshmasligi kerak.' };
+  }
+  try {
+    const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, '_').slice(0, 80);
+    const key = sanitizeId(courseKey || `course_${Date.now()}`);
+    const storageRef = ref(storage, `courses/covers/${key}_${Date.now()}_${safeName}`);
+    await uploadBytes(storageRef, file);
+    const url = await getDownloadURL(storageRef);
+    if (url.length > 500) {
+      return {
+        error:
+          'Yuklangan rasm havolasi juda uzun. Qisqaroq URL kiriting yoki galereyadan tanlang.',
+      };
+    }
+    return { url };
+  } catch {
+    return {
+      error:
+        "Firebase Storage hali yoqilmagan yoki ruxsat etilmagan. Rasm havolasi (https://...) kiriting yoki tayyor muqovalardan tanlang.",
+    };
+  }
+}
+
+export async function updateCourseCoverDoc(
+  courseId: string,
+  thumbnail: string
+): Promise<string | null> {
+  const cleanThumb = clampStr(thumbnail, 500);
+  const thumbErr = validateCourseThumbnail(cleanThumb);
+  if (thumbErr) return thumbErr;
+
+  const path = `courses/${courseId}`;
+  try {
+    await updateDoc(doc(db, 'courses', courseId), {
+      thumbnail: cleanThumb,
+      updatedAt: serverTimestamp(),
+    });
+    return null;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
 export async function saveCourseDoc(
   courseId: string | null,
   input: CourseInput
 ): Promise<string | null> {
   const title = clampStr(input.title, 180);
   const telegramLink = clampStr(input.telegramLink, 300);
+  const thumbnail = clampStr(input.thumbnail || 'svg:default', 500);
   if (!title) return 'Kurs nomini kiriting.';
   if (!telegramLink) return 'Maxfiy Telegram guruh havolasini kiriting.';
+  const thumbErr = validateCourseThumbnail(thumbnail);
+  if (thumbErr) return thumbErr;
 
   const id = courseId ? sanitizeId(courseId) : sanitizeId(`course_${Date.now()}`);
   const path = `courses/${id}`;
@@ -668,7 +723,7 @@ export async function saveCourseDoc(
       ),
       duration: clampStr(input.duration || '6 hafta', 60),
       price: Math.max(0, Number(input.price) || 0),
-      thumbnail: clampStr(input.thumbnail || 'svg:default', 500),
+      thumbnail,
       shortDescription: clampStr(input.shortDescription, 600),
       worldSkillsOverview: clampStr(input.worldSkillsOverview || input.shortDescription, 2000),
       targetSkills: input.targetSkills.filter(Boolean).slice(0, 20),

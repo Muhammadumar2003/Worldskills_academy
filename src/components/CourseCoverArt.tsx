@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Layers, ShieldCheck, Box, Award } from 'lucide-react';
 
 interface CourseCoverArtProps {
@@ -10,6 +10,10 @@ interface CourseCoverArtProps {
 
 export function CourseCoverArt({ src, alt, skillCode, className = '' }: CourseCoverArtProps) {
   const [imgFailed, setImgFailed] = useState(false);
+
+  useEffect(() => {
+    setImgFailed(false);
+  }, [src]);
 
   const isSvgPreset = src.startsWith('svg:') || imgFailed || !src;
 

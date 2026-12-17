@@ -683,3 +683,31 @@ export function validatePasswordChange(input: PasswordChangeInput): string | nul
   return null;
 }
 
+const ALLOWED_SVG_COVERS = new Set([
+  'svg:default',
+  'svg:3d-game-art',
+  'svg:cyber-security',
+  'svg:hospitality',
+]);
+
+export function validateCourseThumbnail(thumbnail: string): string | null {
+  const clean = thumbnail.trim();
+  if (clean.length < 2) {
+    return 'Kurs muqovasini tanlang yoki rasm havolasini kiriting.';
+  }
+  if (clean.length > 500) {
+    return "Muqova havolasi 500 ta belgidan oshmasligi kerak. Fayl yuklang yoki qisqaroq havola kiriting.";
+  }
+  if (ALLOWED_SVG_COVERS.has(clean)) {
+    return null;
+  }
+  if (clean.startsWith('/')) {
+    return null;
+  }
+  if (/^https?:\/\/[^\s]+$/i.test(clean)) {
+    return null;
+  }
+  return "To'g'ri rasm havolasini (https://...) kiriting yoki tayyor muqovadan tanlang.";
+}
+
+

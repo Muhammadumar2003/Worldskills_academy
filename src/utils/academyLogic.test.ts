@@ -21,6 +21,7 @@ import {
   updateCourse,
   updateUserProfile,
   uploadCertificate,
+  validateCourseThumbnail,
   validatePasswordChange,
 } from './academyLogic';
 
@@ -428,4 +429,23 @@ test('validatePasswordChange enforces current password, length, match, and uniqu
     null
   );
 });
+
+test('validateCourseThumbnail accepts presets, local asset paths, and valid HTTPS URLs while rejecting unsafe or oversized values', () => {
+  assert.equal(validateCourseThumbnail('svg:default'), null);
+  assert.equal(validateCourseThumbnail('svg:cyber-security'), null);
+  assert.equal(
+    validateCourseThumbnail('/src/assets/images/course_web_tech_1797274849424.jpg'),
+    null
+  );
+  assert.equal(
+    validateCourseThumbnail('https://firebasestorage.googleapis.com/v0/b/app/o/cover.jpg'),
+    null
+  );
+
+  assert.ok(validateCourseThumbnail(''));
+  assert.ok(validateCourseThumbnail('javascript:alert(1)'));
+  assert.ok(validateCourseThumbnail('data:image/png;base64,AAAA'));
+  assert.ok(validateCourseThumbnail(`https://example.com/${'a'.repeat(500)}.jpg`));
+});
+
 

@@ -56,7 +56,9 @@ import {
   subscribePublicCourses,
   subscribePublicReviews,
   toggleAdminGrantDoc,
+  updateCourseCoverDoc,
   uploadCertificateDoc,
+  uploadCourseCoverFile,
 } from './services/academyFirestore';
 import { Navbar } from './components/Navbar';
 import { LandingPage } from './components/LandingPage';
@@ -582,6 +584,13 @@ export default function App() {
     return null;
   };
 
+  const handleUpdateCourseCover = async (
+    courseId: string,
+    thumbnail: string
+  ): Promise<string | null> => {
+    return updateCourseCoverDoc(courseId, thumbnail);
+  };
+
   const handleDeleteCourse = async (courseId: string) => {
     await deleteCourseDoc(courseId);
     setPrivateAccessMap((prev) => {
@@ -789,6 +798,8 @@ export default function App() {
             onBackToCatalog={navigateHome}
             onCreateCourse={handleCreateCourse}
             onUpdateCourse={handleUpdateCourse}
+            onUpdateCourseCover={handleUpdateCourseCover}
+            onUploadCourseCoverFile={uploadCourseCoverFile}
             onDeleteCourse={handleDeleteCourse}
             onApproveApplication={handleApproveApplication}
             onRejectApplication={handleRejectApplication}
