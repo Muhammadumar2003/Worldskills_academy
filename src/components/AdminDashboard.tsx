@@ -12,6 +12,7 @@ import {
   FileText,
   Image as ImageIcon,
   KeyRound,
+  Layers,
   Loader2,
   Plus,
   Search,
@@ -24,19 +25,22 @@ import {
   X,
   XCircle,
 } from 'lucide-react';
-import type {
-  AcademyState,
-  Certificate,
-  Course,
-  CourseCategory,
-  CourseMaterial,
-  Language,
-  SyllabusModule,
-  User,
+import {
+  DEFAULT_CATEGORY_NAME,
+  type AcademyState,
+  type CategoryItem,
+  type Certificate,
+  type Course,
+  type CourseCategory,
+  type CourseMaterial,
+  type Language,
+  type SyllabusModule,
+  type User,
 } from '../types/academy';
-import { CATEGORY_LABELS, CATEGORY_LIST } from '../utils/i18n';
+import { getCategoryLabel } from '../utils/i18n';
 import {
   formatPriceUZS,
+  type CategoryInput,
   type CourseInput,
   type UploadCertificatePayload,
 } from '../utils/academyLogic';
@@ -48,6 +52,7 @@ import { CourseCoverPicker } from './CourseCoverPicker';
 interface AdminDashboardProps {
   lang: Language;
   state: AcademyState;
+  categories: CategoryItem[];
   hasPasswordProvider: boolean;
   initialEditingCourseId?: string | null;
   onBackToCatalog: () => void;
@@ -59,6 +64,8 @@ interface AdminDashboardProps {
     file: File
   ) => Promise<{ url?: string; error?: string }>;
   onDeleteCourse: (courseId: string) => Promise<void>;
+  onSaveCategory: (categoryId: string | null, input: CategoryInput) => Promise<string | null>;
+  onDeleteCategory: (categoryId: string) => Promise<void>;
   onApproveApplication: (applicationId: string, userId: string, courseId: string) => Promise<void>;
   onRejectApplication: (applicationId: string) => Promise<void>;
   onAssignUserToCourse: (userId: string, courseId: string) => Promise<boolean>;
@@ -77,11 +84,11 @@ interface AdminDashboardProps {
   ) => Promise<string | null>;
 }
 
-function createEmptyCourseForm(): CourseInput {
+function createEmptyCourseForm(defaultCategory: string): CourseInput {
   return {
     title: '',
     skillCode: 'WSUZ-NEW',
-    category: 'Ekspertlik asoslari',
+    category: defaultCategory || DEFAULT_CATEGORY_NAME,
     instructor: 'Dadaxon Hushmurodov',
     instructorTitle: 'WorldSkills Uzbekistan Texnik Delegati',
     duration: '6 hafta',
@@ -134,6 +141,7 @@ function courseToForm(course: Course): CourseInput {
 export function AdminDashboard({
   lang,
   state,
+  categories,
   hasPasswordProvider,
   initialEditingCourseId,
   onBackToCatalog,
@@ -142,6 +150,8 @@ export function AdminDashboard({
   onUpdateCourseCover,
   onUploadCourseCoverFile,
   onDeleteCourse,
+  onSaveCategory,
+  onDeleteCategory,
   onApproveApplication,
   onRejectApplication,
   onAssignUserToCourse,
@@ -152,8 +162,10 @@ export function AdminDashboard({
   onOpenCourse,
   onChangePassword,
 }: AdminDashboardProps) {
-  const catLabels = CATEGORY_LABELS[lang];
-  const [activeTab, setActiveTab] = useState<'courses' | 'users' | 'certificates'>('courses');
+  const defaultCategoryName = categories[0]?.nameUz || DEFAULT_CATEGORY_NAME;
+  const [activeTab, setActiveTab] = useState<'courses' | 'categories' | 'users' | 'certificates'>(
+    'courses'
+  );
   const [isChangingPassword, setIsChangingPassword] = useState(false);
 
   // Course editor state
@@ -165,7 +177,7 @@ export function AdminDashboard({
     initialCourse?.id ?? null
   );
   const [courseForm, setCourseForm] = useState<CourseInput>(
-    initialCourse ? courseToForm(initialCourse) : createEmptyCourseForm()
+    initialCourse ? courseToForm(initialCourse) : createEmptyCourseForm(defaultCategoryName)
   );
   const [skillsText, setSkillsText] = useState(
     (initialCourse ? initialCourse.targetSkills : ['Amaliy loyiha', 'Xalqaro standart']).join(', ')
@@ -275,9 +287,54 @@ export function AdminDashboard({
     }
   };
 
+  // Categories editor state
+  const [editingCategoryId, setEditingCategoryId] = useState<string | null>(null);
+  const [catNameUz, setCatNameUz] = useState('');
+  const [catNameRu, setCatNameRu] = useState('');
+  const [catOrder, setCatOrder] = useState<number>(() => categories.length + 1);
+  const [catError, setCatError] = useState<string | null>(null);
+  const [isSavingCategory, setIsSavingCategory] = useState(false);
+  const [confirmDeleteCategoryId, setConfirmDeleteCategoryId] = useState<string | null>(null);
+
+  const resetCategoryForm = () => {
+    setEditingCategoryId(null);
+    setCatNameUz('');
+    setCatNameRu('');
+    setCatOrder(categories.length + 1);
+    setCatError(null);
+  };
+
+  const openEditCategoryForm = (cat: CategoryItem) => {
+    setEditingCategoryId(cat.id);
+    setCatNameUz(cat.nameUz);
+    setCatNameRu(cat.nameRu);
+    setCatOrder(cat.order);
+    setCatError(null);
+  };
+
+  const handleCategorySubmit = async (e: FormEvent) => {
+    e.preventDefault();
+    setCatError(null);
+    setIsSavingCategory(true);
+    try {
+      const err = await onSaveCategory(editingCategoryId, {
+        nameUz: catNameUz,
+        nameRu: catNameRu,
+        order: catOrder,
+      });
+      if (err) {
+        setCatError(err);
+        return;
+      }
+      resetCategoryForm();
+    } finally {
+      setIsSavingCategory(false);
+    }
+  };
+
   const openNewCourseForm = () => {
     setEditingCourseId(null);
-    const empty = createEmptyCourseForm();
+    const empty = createEmptyCourseForm(defaultCategoryName);
     setCourseForm(empty);
     setSkillsText(empty.targetSkills.join(', '));
     setFormError(null);
@@ -610,6 +667,30 @@ export function AdminDashboard({
               <button
                 type="button"
                 role="tab"
+                aria-selected={activeTab === 'categories'}
+                onClick={() => setActiveTab('categories')}
+                className={`flex items-center justify-between gap-2.5 rounded-xl px-3.5 py-2.5 text-sm font-semibold transition-colors whitespace-nowrap shrink-0 ${
+                  activeTab === 'categories'
+                    ? 'bg-[#5856D6] text-white'
+                    : 'text-slate-700 hover:bg-slate-50 hover:text-[#0F172A]'
+                }`}
+              >
+                <span className="flex items-center gap-2.5">
+                  <Layers className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  <span>Yo‘nalishlar</span>
+                </span>
+                <span
+                  className={`font-mono text-xs tabular-nums ${
+                    activeTab === 'categories' ? 'text-indigo-100' : 'text-slate-400'
+                  }`}
+                >
+                  {categories.length}
+                </span>
+              </button>
+
+              <button
+                type="button"
+                role="tab"
                 aria-selected={activeTab === 'users'}
                 onClick={() => setActiveTab('users')}
                 className={`flex items-center justify-between gap-2.5 rounded-xl px-3.5 py-2.5 text-sm font-semibold transition-colors whitespace-nowrap shrink-0 ${
@@ -820,11 +901,15 @@ export function AdminDashboard({
                             }
                             className="mt-1.5 w-full rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-2.5 text-sm text-[#0F172A] focus:border-[#5856D6] focus:bg-white focus:outline-none"
                           >
-                            {CATEGORY_LIST.map((cat) => (
-                              <option key={cat} value={cat}>
-                                {catLabels[cat]}
+                            {categories.map((cat) => (
+                              <option key={cat.id} value={cat.nameUz}>
+                                {getCategoryLabel(cat.nameUz, categories, lang)}
                               </option>
                             ))}
+                            {courseForm.category &&
+                              !categories.some((c) => c.nameUz === courseForm.category) && (
+                                <option value={courseForm.category}>{courseForm.category}</option>
+                              )}
                           </select>
                         </div>
                       </div>
@@ -1168,7 +1253,7 @@ export function AdminDashboard({
                               {course.skillCode}
                             </span>
                             <span aria-hidden="true">·</span>
-                            <span>{catLabels[course.category]}</span>
+                            <span>{getCategoryLabel(course.category, categories, lang)}</span>
                             <span aria-hidden="true">·</span>
                             <span>{course.duration}</span>
                             <span aria-hidden="true">·</span>
@@ -1266,6 +1351,229 @@ export function AdminDashboard({
                   })}
                 </div>
               )}
+            </section>
+          )}
+
+          {/* TAB: YO'NALISHLAR BOSHQARUVI */}
+          {activeTab === 'categories' && (
+            <section className="space-y-6" aria-labelledby="admin-categories-heading">
+              <div>
+                <h2
+                  id="admin-categories-heading"
+                  className="font-display text-xl font-bold text-[#0F172A]"
+                >
+                  Yo‘nalishlar boshqaruvi
+                </h2>
+                <p className="text-xs text-[#64748B]">
+                  Sayt menyusi, kurslar filtri va kurs qo‘shish formasidagi yo‘nalishlarni qo‘shing yoki o‘zgartiring
+                </p>
+              </div>
+
+              {/* Add / Edit Category Form */}
+              <form
+                onSubmit={handleCategorySubmit}
+                className="rounded-2xl border border-slate-200/80 bg-white p-5 sm:p-6"
+              >
+                <div className="flex items-center justify-between border-b border-slate-100 pb-4">
+                  <div className="flex items-center gap-2.5">
+                    <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-[#5856D6]/10 text-[#5856D6]">
+                      <Layers className="h-4 w-4" aria-hidden="true" />
+                    </span>
+                    <div>
+                      <h3 className="font-display text-base font-bold text-[#0F172A]">
+                        {editingCategoryId ? 'Yo‘nalishni tahrirlash' : 'Yangi yo‘nalish qo‘shish'}
+                      </h3>
+                      <p className="text-xs text-slate-500">
+                        {editingCategoryId
+                          ? 'Nom o‘zgartirilganda ushbu yo‘nalishdagi barcha kurslar ham yangilanadi'
+                          : 'Yangi yo‘nalish darhol sayt menyusi va filtrlariga qo‘shiladi'}
+                      </p>
+                    </div>
+                  </div>
+                  {editingCategoryId && (
+                    <button
+                      type="button"
+                      onClick={resetCategoryForm}
+                      className="rounded-xl border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-50"
+                    >
+                      Bekor qilish
+                    </button>
+                  )}
+                </div>
+
+                {catError && (
+                  <div
+                    role="alert"
+                    className="mt-4 rounded-xl bg-rose-50 px-4 py-3 text-xs font-medium text-rose-700"
+                  >
+                    {catError}
+                  </div>
+                )}
+
+                <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-12 sm:items-end">
+                  <div className="sm:col-span-5">
+                    <label
+                      htmlFor="cat-name-uz"
+                      className="block text-xs font-semibold text-slate-700"
+                    >
+                      Yo‘nalish nomi (O‘zbekcha) *
+                    </label>
+                    <input
+                      id="cat-name-uz"
+                      type="text"
+                      required
+                      value={catNameUz}
+                      onChange={(e) => setCatNameUz(e.target.value)}
+                      placeholder="Masalan: WorldSkills milliy eksperti"
+                      className="mt-1.5 w-full rounded-xl border border-slate-200 bg-slate-50/70 px-3.5 py-2.5 text-sm text-[#0F172A] focus:border-[#5856D6] focus:bg-white focus:outline-none"
+                    />
+                  </div>
+
+                  <div className="sm:col-span-4">
+                    <label
+                      htmlFor="cat-name-ru"
+                      className="block text-xs font-semibold text-slate-700"
+                    >
+                      Yo‘nalish nomi (Ruscha, ixtiyoriy)
+                    </label>
+                    <input
+                      id="cat-name-ru"
+                      type="text"
+                      value={catNameRu}
+                      onChange={(e) => setCatNameRu(e.target.value)}
+                      placeholder="Masalan: Национальный эксперт"
+                      className="mt-1.5 w-full rounded-xl border border-slate-200 bg-slate-50/70 px-3.5 py-2.5 text-sm text-[#0F172A] focus:border-[#5856D6] focus:bg-white focus:outline-none"
+                    />
+                  </div>
+
+                  <div className="sm:col-span-3 flex items-end gap-2">
+                    <div className="w-20 shrink-0">
+                      <label
+                        htmlFor="cat-order"
+                        className="block text-xs font-semibold text-slate-700"
+                      >
+                        Tartib
+                      </label>
+                      <input
+                        id="cat-order"
+                        type="number"
+                        min={1}
+                        max={1000}
+                        value={catOrder}
+                        onChange={(e) => setCatOrder(Number(e.target.value) || 1)}
+                        className="mt-1.5 w-full rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-2.5 text-sm tabular-nums text-[#0F172A] focus:border-[#5856D6] focus:bg-white focus:outline-none"
+                      />
+                    </div>
+                    <button
+                      type="submit"
+                      disabled={isSavingCategory}
+                      className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#5856D6] px-4 py-2.5 text-sm font-semibold text-white hover:bg-[#4F46E5] disabled:opacity-60 transition-colors whitespace-nowrap"
+                    >
+                      {isSavingCategory ? (
+                        <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                      ) : editingCategoryId ? (
+                        <Check className="h-4 w-4" aria-hidden="true" />
+                      ) : (
+                        <Plus className="h-4 w-4" aria-hidden="true" />
+                      )}
+                      <span>{editingCategoryId ? 'Saqlash' : 'Qo‘shish'}</span>
+                    </button>
+                  </div>
+                </div>
+              </form>
+
+              {/* Categories List */}
+              <div className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white">
+                <div className="divide-y divide-slate-100">
+                  {categories.map((cat, idx) => {
+                    const linkedCoursesCount = state.courses.filter(
+                      (c) => c.category.toLowerCase() === cat.nameUz.toLowerCase()
+                    ).length;
+                    const isDeletingCat = confirmDeleteCategoryId === cat.id;
+                    const cannotDelete = categories.length <= 1 || linkedCoursesCount > 0;
+                    const deleteBlockReason =
+                      categories.length <= 1
+                        ? 'Kamida bitta yo‘nalish qolishi kerak'
+                        : `${linkedCoursesCount} ta kurs biriktirilgan`;
+
+                    return (
+                      <div
+                        key={cat.id}
+                        className="flex flex-col gap-3 p-5 sm:flex-row sm:items-center sm:justify-between"
+                      >
+                        <div className="min-w-0 flex items-center gap-4">
+                          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-slate-100 font-mono text-xs font-bold text-[#5856D6] tabular-nums">
+                            {String(cat.order || idx + 1).padStart(2, '0')}
+                          </span>
+                          <div className="min-w-0">
+                            <div className="font-display text-base font-bold text-[#0F172A] truncate">
+                              {cat.nameUz}
+                            </div>
+                            <div className="mt-0.5 flex flex-wrap items-center gap-2 text-xs text-[#64748B]">
+                              {cat.nameRu && cat.nameRu !== cat.nameUz && (
+                                <>
+                                  <span>RU: {cat.nameRu}</span>
+                                  <span aria-hidden="true">·</span>
+                                </>
+                              )}
+                              <span className="tabular-nums">
+                                {linkedCoursesCount} ta kurs
+                              </span>
+                            </div>
+                          </div>
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-2 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => openEditCategoryForm(cat)}
+                            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 transition-colors"
+                          >
+                            <Edit3 className="h-3.5 w-3.5" aria-hidden="true" />
+                            <span>Tahrirlash</span>
+                          </button>
+
+                          {cannotDelete ? (
+                            <span className="text-xs text-slate-400 px-2">
+                              {deleteBlockReason}
+                            </span>
+                          ) : isDeletingCat ? (
+                            <div className="flex items-center gap-1.5">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setConfirmDeleteCategoryId(null);
+                                  if (editingCategoryId === cat.id) resetCategoryForm();
+                                  void onDeleteCategory(cat.id);
+                                }}
+                                className="rounded-xl bg-rose-600 px-3 py-2 text-xs font-semibold text-white hover:bg-rose-700 whitespace-nowrap"
+                              >
+                                Tasdiqlash
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setConfirmDeleteCategoryId(null)}
+                                className="rounded-xl border border-slate-200 px-2.5 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-50"
+                              >
+                                Bekor
+                              </button>
+                            </div>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => setConfirmDeleteCategoryId(cat.id)}
+                              className="inline-flex items-center gap-1.5 rounded-xl border border-rose-200 bg-white px-3 py-2 text-xs font-semibold text-rose-600 hover:bg-rose-50 transition-colors"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                              <span>O‘chirish</span>
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
             </section>
           )}
 

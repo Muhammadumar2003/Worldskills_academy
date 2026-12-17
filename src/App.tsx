@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { onAuthStateChanged, type User as FirebaseUser } from 'firebase/auth';
 import { ADMIN_EMAIL, auth } from './firebase';
-import { SEED_COURSES } from './data/seedData';
+import { SEED_CATEGORIES, SEED_COURSES } from './data/seedData';
 import type {
   AcademyState,
+  CategoryItem,
   Certificate,
   Course,
   CourseCategory,
@@ -19,6 +20,7 @@ import {
   getUserApplicationStatus,
   isUserEnrolled,
   validatePasswordChange,
+  type CategoryInput,
   type CourseInput,
   type ReviewInput,
   type UpdateProfilePayload,
@@ -30,6 +32,7 @@ import {
   changeCurrentUserPassword,
   createApplicationDoc,
   createReviewDoc,
+  deleteCategoryDoc,
   deleteCertificateDoc,
   deleteCourseDoc,
   deleteReviewDoc,
@@ -41,6 +44,7 @@ import {
   reloadAndVerifyCurrentUser,
   removeUserFromCourseDoc,
   resendVerificationEmail,
+  saveCategoryDoc,
   saveCourseDoc,
   saveUserProfileDoc,
   sendPasswordReset,
@@ -53,6 +57,7 @@ import {
   subscribeCertificates,
   subscribeEnrollments,
   subscribeOwnProfile,
+  subscribePublicCategories,
   subscribePublicCourses,
   subscribePublicReviews,
   toggleAdminGrantDoc,
@@ -83,6 +88,8 @@ export default function App() {
   const [profileLoaded, setProfileLoaded] = useState(false);
   const [adminFlag, setAdminFlag] = useState(false);
 
+  const [firestoreCategories, setFirestoreCategories] = useState<CategoryItem[]>([]);
+  const [categoriesLoadedFromDb, setCategoriesLoadedFromDb] = useState(false);
   const [firestoreCourses, setFirestoreCourses] = useState<Course[]>([]);
   const [coursesLoadedFromDb, setCoursesLoadedFromDb] = useState(false);
   const [privateAccessMap, setPrivateAccessMap] = useState<
@@ -134,8 +141,12 @@ export default function App() {
     return () => unsub();
   }, []);
 
-  // 2. Public Firestore listeners (courses + reviews)
+  // 2. Public Firestore listeners (categories + courses + reviews)
   useEffect(() => {
+    const unsubCategories = subscribePublicCategories((items) => {
+      setFirestoreCategories(items);
+      setCategoriesLoadedFromDb(true);
+    });
     const unsubCourses = subscribePublicCourses((items) => {
       setFirestoreCourses(items);
       setCoursesLoadedFromDb(true);
@@ -144,6 +155,7 @@ export default function App() {
       setReviews(items);
     });
     return () => {
+      unsubCategories();
       unsubCourses();
       unsubReviews();
     };
@@ -310,6 +322,13 @@ export default function App() {
     }
     return null;
   }, [isVerifiedAuth, firebaseUser, ownProfile, isAdmin]);
+
+  const categories: CategoryItem[] = useMemo(() => {
+    if (!categoriesLoadedFromDb || firestoreCategories.length === 0) {
+      return SEED_CATEGORIES;
+    }
+    return firestoreCategories;
+  }, [categoriesLoadedFromDb, firestoreCategories]);
 
   const rawCourses: Course[] = useMemo(() => {
     if (!coursesLoadedFromDb || firestoreCourses.length === 0) {
@@ -600,6 +619,31 @@ export default function App() {
     });
   };
 
+  const handleSaveCategory = async (
+    categoryId: string | null,
+    input: CategoryInput
+  ): Promise<string | null> => {
+    const oldCat = categoryId ? categories.find((c) => c.id === categoryId) : null;
+    const affectedCourseIds = oldCat
+      ? courses
+          .filter((c) => c.category.toLowerCase() === oldCat.nameUz.toLowerCase())
+          .map((c) => c.id)
+      : [];
+    const err = await saveCategoryDoc(categoryId, input, categories, affectedCourseIds);
+    if (!err && oldCat && selectedCategory === oldCat.nameUz) {
+      setSelectedCategory(input.nameUz.trim());
+    }
+    return err;
+  };
+
+  const handleDeleteCategory = async (categoryId: string) => {
+    const target = categories.find((c) => c.id === categoryId);
+    await deleteCategoryDoc(categoryId);
+    if (target && selectedCategory === target.nameUz) {
+      setSelectedCategory('all');
+    }
+  };
+
   const handleApproveApplication = async (
     applicationId: string,
     userId: string,
@@ -702,6 +746,7 @@ export default function App() {
         onChangeLang={setLang}
         searchQuery={searchQuery}
         onSearchChange={setSearchQuery}
+        categories={categories}
         selectedCategory={selectedCategory}
         onSelectCategory={setSelectedCategory}
         currentUser={currentUser}
@@ -729,6 +774,7 @@ export default function App() {
             lang={lang}
             courses={filteredCourses}
             allCourses={courses}
+            categories={categories}
             reviews={reviews}
             currentUser={currentUser}
             selectedCategory={selectedCategory}
@@ -752,6 +798,7 @@ export default function App() {
           <CourseDetailView
             lang={lang}
             course={selectedCourse}
+            categories={categories}
             currentUser={currentUser}
             isEnrolled={isUserEnrolled(enrollments, currentUser?.id, selectedCourse.id)}
             applicationStatus={getUserApplicationStatus(
@@ -779,6 +826,7 @@ export default function App() {
             student={currentUser}
             hasPasswordProvider={hasPasswordProvider}
             courses={courses}
+            categories={categories}
             enrollments={enrollments}
             applications={applications}
             certificates={certificates}
@@ -793,6 +841,7 @@ export default function App() {
           <AdminDashboard
             lang={lang}
             state={state}
+            categories={categories}
             hasPasswordProvider={hasPasswordProvider}
             initialEditingCourseId={adminEditingCourseId}
             onBackToCatalog={navigateHome}
@@ -801,6 +850,8 @@ export default function App() {
             onUpdateCourseCover={handleUpdateCourseCover}
             onUploadCourseCoverFile={uploadCourseCoverFile}
             onDeleteCourse={handleDeleteCourse}
+            onSaveCategory={handleSaveCategory}
+            onDeleteCategory={handleDeleteCategory}
             onApproveApplication={handleApproveApplication}
             onRejectApplication={handleRejectApplication}
             onAssignUserToCourse={handleAssignUser}

@@ -126,7 +126,7 @@ export function CourseCoverPicker({
               <input
                 ref={fileInputRef}
                 type="file"
-                accept="image/jpeg,image/png,image/webp,image/gif"
+                accept="image/jpeg,image/png,image/webp"
                 onChange={handleFileChange}
                 className="sr-only"
                 aria-label="Kurs muqovasi rasmini yuklash"
@@ -144,7 +144,7 @@ export function CourseCoverPicker({
                 )}
                 <span>{isUploading ? 'Yuklanmoqda...' : 'Rasm faylini tanlash'}</span>
               </button>
-              <span className="text-xs text-slate-500">JPG, PNG yoki WEBP · max 5 MB</span>
+              <span className="text-xs text-slate-500">JPG, PNG yoki WEBP · max 10 MB</span>
             </div>
           </div>
 
@@ -168,7 +168,7 @@ export function CourseCoverPicker({
             <input
               id="cover-custom-url"
               type="text"
-              value={isPreset ? '' : value}
+              value={isPreset || value.startsWith('data:') ? '' : value}
               onChange={(e) => {
                 setUploadError(null);
                 setUploadedFileName(null);

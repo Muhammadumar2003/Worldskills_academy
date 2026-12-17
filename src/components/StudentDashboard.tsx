@@ -18,6 +18,7 @@ import {
   XCircle,
 } from 'lucide-react';
 import type {
+  CategoryItem,
   Certificate,
   Course,
   Enrollment,
@@ -26,7 +27,7 @@ import type {
   User,
 } from '../types/academy';
 import { isProfileIncomplete, type UpdateProfilePayload } from '../utils/academyLogic';
-import { CATEGORY_LABELS, UZ_REGIONS, WORLDSKILLS_PROFESSIONS } from '../utils/i18n';
+import { getCategoryLabel, UZ_REGIONS, WORLDSKILLS_PROFESSIONS } from '../utils/i18n';
 import { CourseCoverArt } from './CourseCoverArt';
 import { ChangePasswordCard } from './ChangePasswordCard';
 
@@ -35,6 +36,7 @@ interface StudentDashboardProps {
   student: User;
   hasPasswordProvider: boolean;
   courses: Course[];
+  categories: CategoryItem[];
   enrollments: Enrollment[];
   applications: EnrollmentApplication[];
   certificates: Certificate[];
@@ -101,6 +103,7 @@ export function StudentDashboard({
   student,
   hasPasswordProvider,
   courses,
+  categories,
   enrollments,
   applications,
   certificates,
@@ -109,7 +112,6 @@ export function StudentDashboard({
   onUpdateProfile,
   onChangePassword,
 }: StudentDashboardProps) {
-  const catLabels = CATEGORY_LABELS[lang];
 
   const profileIncomplete = isProfileIncomplete(student);
   const [isEditingProfile, setIsEditingProfile] = useState<boolean>(() =>
@@ -546,7 +548,7 @@ export function StudentDashboard({
                 </div>
                 <div className="flex flex-1 flex-col p-5">
                   <div className="flex items-center justify-between gap-2 text-xs text-[#64748B]">
-                    <span>{catLabels[course.category]}</span>
+                    <span>{getCategoryLabel(course.category, categories, lang)}</span>
                     <span className="inline-flex items-center gap-1 font-semibold text-emerald-700">
                       <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
                       <span>

@@ -690,24 +690,88 @@ const ALLOWED_SVG_COVERS = new Set([
   'svg:hospitality',
 ]);
 
+const RASTER_DATA_URL_REGEX = /^data:image\/(?:jpeg|jpg|png|webp);base64,[A-Za-z0-9+/=]+$/;
+
 export function validateCourseThumbnail(thumbnail: string): string | null {
   const clean = thumbnail.trim();
   if (clean.length < 2) {
     return 'Kurs muqovasini tanlang yoki rasm havolasini kiriting.';
   }
-  if (clean.length > 500) {
-    return "Muqova havolasi 500 ta belgidan oshmasligi kerak. Fayl yuklang yoki qisqaroq havola kiriting.";
-  }
   if (ALLOWED_SVG_COVERS.has(clean)) {
     return null;
   }
-  if (clean.startsWith('/')) {
+  if (clean.startsWith('data:')) {
+    if (clean.length > 180000) {
+      return "Yuklangan rasm hajmi juda katta. Kichikroq rasm tanlang yoki URL kiriting.";
+    }
+    if (RASTER_DATA_URL_REGEX.test(clean)) {
+      return null;
+    }
+    return 'Faqat JPG, PNG yoki WEBP rasm formatini yuklash mumkin.';
+  }
+  if (clean.length > 500) {
+    return "Muqova havolasi 500 ta belgidan oshmasligi kerak. Fayl yuklang yoki qisqaroq havola kiriting.";
+  }
+  if (/^\/[a-zA-Z0-9_./-]+$/.test(clean)) {
     return null;
   }
   if (/^https?:\/\/[^\s]+$/i.test(clean)) {
     return null;
   }
   return "To'g'ri rasm havolasini (https://...) kiriting yoki tayyor muqovadan tanlang.";
+}
+
+export interface CategoryInput {
+  nameUz: string;
+  nameRu?: string;
+  order?: number;
+}
+
+export function validateCategoryInput(
+  input: CategoryInput,
+  existingCategories: Array<{ id: string; nameUz: string }>,
+  editingId: string | null = null
+): { nameUz: string; nameRu: string; order: number; error?: string } {
+  const nameUz = input.nameUz.trim();
+  const nameRu = (input.nameRu ?? '').trim() || nameUz;
+  const order = Math.max(0, Math.min(10000, Math.round(Number(input.order) || 1)));
+
+  if (nameUz.length < 2 || nameUz.length > 100) {
+    return {
+      nameUz,
+      nameRu,
+      order,
+      error: "Yo'nalish nomi kamida 2 ta belgidan iborat bo'lishi kerak (maks. 100 ta).",
+    };
+  }
+  if (['all', 'barchasi', 'все'].includes(nameUz.toLowerCase())) {
+    return {
+      nameUz,
+      nameRu,
+      order,
+      error: "Bu nom tizim filtri uchun ajratilgan. Boshqa nom kiriting.",
+    };
+  }
+  if (nameRu.length < 2 || nameRu.length > 100) {
+    return {
+      nameUz,
+      nameRu,
+      order,
+      error: "Ruscha yo'nalish nomi 2 dan 100 belgigacha bo'lishi kerak.",
+    };
+  }
+  const duplicate = existingCategories.some(
+    (c) => c.id !== editingId && c.nameUz.trim().toLowerCase() === nameUz.toLowerCase()
+  );
+  if (duplicate) {
+    return {
+      nameUz,
+      nameRu,
+      order,
+      error: "Bu nomdagi yo'nalish allaqachon mavjud.",
+    };
+  }
+  return { nameUz, nameRu, order };
 }
 
 

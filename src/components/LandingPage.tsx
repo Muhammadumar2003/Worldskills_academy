@@ -11,13 +11,14 @@ import {
   Users,
 } from 'lucide-react';
 import type {
+  CategoryItem,
   Course,
   CourseCategory,
   Language,
   StudentReview,
   User,
 } from '../types/academy';
-import { CATEGORY_LABELS, CATEGORY_LIST, UI_COPY } from '../utils/i18n';
+import { getCategoryLabel, UI_COPY } from '../utils/i18n';
 import { formatPriceUZS, type ReviewInput } from '../utils/academyLogic';
 import { CourseCoverArt } from './CourseCoverArt';
 
@@ -25,6 +26,7 @@ interface LandingPageProps {
   lang: Language;
   courses: Course[];
   allCourses: Course[];
+  categories: CategoryItem[];
   reviews: StudentReview[];
   currentUser: User | null;
   selectedCategory: CourseCategory | 'all';
@@ -48,6 +50,7 @@ export function LandingPage({
   lang,
   courses,
   allCourses,
+  categories,
   reviews,
   currentUser,
   selectedCategory,
@@ -60,7 +63,6 @@ export function LandingPage({
   onDeleteReview,
 }: LandingPageProps) {
   const t = UI_COPY[lang];
-  const catLabels = CATEGORY_LABELS[lang];
 
   const [reviewCourseTitle, setReviewCourseTitle] = useState<string>(
     allCourses[0]?.title ?? "WorldSkills milliy ekspertlik asoslari Farg'ona"
@@ -128,15 +130,14 @@ export function LandingPage({
               </div>
 
               {/* Right column: Hero Media */}
-              <div className="min-w-0 lg:col-span-5 flex items-center">
-                <div className="relative w-full overflow-hidden rounded-2xl border border-white/20 bg-[#0B1026] shadow-[0_0_50px_rgba(99,102,241,0.28)] aspect-[16/10] lg:aspect-auto lg:h-full min-h-[280px]">
+              <div className="min-w-0 lg:col-span-5 flex items-center justify-center">
+                <div className="relative w-full max-w-[440px] lg:max-w-none overflow-hidden rounded-2xl border border-white/20 bg-[#0B1026] shadow-[0_0_50px_rgba(99,102,241,0.28)] aspect-[4/4.3] lg:aspect-[5/4.6] lg:max-h-[440px]">
                   <img
-                    src="/src/assets/images/hero_worldskills_training_1797274848156.jpg"
-                    alt="WorldSkills musobaqa va o'quv markazida yosh mutaxassislar amaliy mashg'uloti"
-                    referrerPolicy="no-referrer"
-                    className="h-full w-full object-cover"
+                    src="/assets/aistudio/image_2cb77488.png"
+                    alt="WorldSkills Uzbekistan jamoasi a'zolari xalqaro musobaqa medallari bilan"
+                    className="h-full w-full object-cover object-[center_22%]"
                   />
-                  <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#0B1026]/55 via-transparent to-transparent" />
+                  <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#0B1026]/45 via-transparent to-transparent" />
                 </div>
               </div>
             </div>
@@ -228,22 +229,22 @@ export function LandingPage({
                   : 'bg-white text-slate-600 ring-1 ring-slate-200 hover:bg-slate-50 hover:text-[#0F172A]'
               }`}
             >
-              {catLabels.all}
+              {getCategoryLabel('all', categories, lang)}
             </button>
-            {CATEGORY_LIST.map((category) => (
+            {categories.map((category) => (
               <button
-                key={category}
+                key={category.id}
                 type="button"
                 role="tab"
-                aria-selected={selectedCategory === category}
-                onClick={() => onSelectCategory(category)}
+                aria-selected={selectedCategory === category.nameUz}
+                onClick={() => onSelectCategory(category.nameUz)}
                 className={`rounded-xl px-3.5 py-2 text-xs sm:text-sm font-medium transition-colors whitespace-nowrap shrink-0 ${
-                  selectedCategory === category
+                  selectedCategory === category.nameUz
                     ? 'bg-[#5856D6] text-white shadow-sm'
                     : 'bg-white text-slate-600 ring-1 ring-slate-200 hover:bg-slate-50 hover:text-[#0F172A]'
                 }`}
               >
-                {catLabels[category]}
+                {getCategoryLabel(category.nameUz, categories, lang)}
               </button>
             ))}
           </div>
@@ -289,7 +290,7 @@ export function LandingPage({
 
                   <div className="flex flex-1 flex-col p-5">
                     <div className="flex items-center gap-2 text-xs text-[#64748B]">
-                      <span>{catLabels[course.category]}</span>
+                      <span>{getCategoryLabel(course.category, categories, lang)}</span>
                       <span aria-hidden="true">·</span>
                       <span className="tabular-nums">{course.duration}</span>
                     </div>

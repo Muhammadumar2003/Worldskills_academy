@@ -1,5 +1,6 @@
 import type {
   AcademyState,
+  CategoryItem,
   Certificate,
   Course,
   Enrollment,
@@ -8,12 +9,22 @@ import type {
   User,
 } from '../types/academy';
 
+export const SEED_CATEGORIES: CategoryItem[] = [
+  {
+    id: 'cat-ws-milliy-eksperti',
+    nameUz: 'WorldSkills milliy eksperti',
+    nameRu: 'Национальный эксперт WorldSkills',
+    order: 1,
+    createdAt: '2026-10-01T10:00:00Z',
+  },
+];
+
 export const SEED_COURSES: Course[] = [
   {
     id: 'course-national-expert-fergana',
     title: "WorldSkills milliy ekspertlik asoslari Farg'ona",
     skillCode: 'WSUZ-EXP',
-    category: 'Ekspertlik asoslari',
+    category: 'WorldSkills milliy eksperti',
     instructor: 'Dadaxon Hushmurodov',
     instructorTitle: 'WorldSkills Uzbekistan Texnik Delegati',
     rating: 5.0,

@@ -14,14 +14,22 @@ import {
   Users,
   AlertCircle,
 } from 'lucide-react';
-import type { ApplicationStatus, Course, CourseMaterial, Language, User } from '../types/academy';
-import { CATEGORY_LABELS, UI_COPY } from '../utils/i18n';
+import type {
+  ApplicationStatus,
+  CategoryItem,
+  Course,
+  CourseMaterial,
+  Language,
+  User,
+} from '../types/academy';
+import { getCategoryLabel, UI_COPY } from '../utils/i18n';
 import { formatPriceUZS } from '../utils/academyLogic';
 import { CourseCoverArt } from './CourseCoverArt';
 
 interface CourseDetailViewProps {
   lang: Language;
   course: Course;
+  categories: CategoryItem[];
   currentUser: User | null;
   isEnrolled: boolean;
   applicationStatus: ApplicationStatus | null;
@@ -35,6 +43,7 @@ interface CourseDetailViewProps {
 export function CourseDetailView({
   lang,
   course,
+  categories,
   currentUser,
   isEnrolled,
   applicationStatus,
@@ -45,7 +54,6 @@ export function CourseDetailView({
   onOpenAdminEditCourse,
 }: CourseDetailViewProps) {
   const t = UI_COPY[lang];
-  const catLabels = CATEGORY_LABELS[lang];
   const [selectedMaterial, setSelectedMaterial] = useState<CourseMaterial | null>(
     course.materials[0] ?? null
   );
@@ -95,7 +103,7 @@ export function CourseDetailView({
 
             <div className="p-6 sm:p-8">
               <div className="flex flex-wrap items-center gap-2.5 text-xs font-medium text-[#64748B]">
-                <span>{catLabels[course.category]}</span>
+                <span>{getCategoryLabel(course.category, categories, lang)}</span>
                 <span aria-hidden="true">·</span>
                 <span className="font-mono text-[#5856D6]">{course.skillCode}</span>
                 <span aria-hidden="true">·</span>

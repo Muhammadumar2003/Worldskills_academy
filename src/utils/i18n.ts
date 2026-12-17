@@ -1,12 +1,6 @@
-import type { CourseCategory, Language } from '../types/academy';
+import type { CategoryItem, CourseCategory, Language } from '../types/academy';
 
-export const CATEGORY_LIST: CourseCategory[] = [
-  'Ekspertlik asoslari',
-  'IT va Dasturlash',
-  'Dizayn va Media',
-  'Muhandislik',
-  "Xizmat ko'rsatish",
-];
+export const CATEGORY_LIST: CourseCategory[] = ['WorldSkills milliy eksperti'];
 
 export const UZ_REGIONS: string[] = [
   'Toshkent shahri',
@@ -26,7 +20,7 @@ export const UZ_REGIONS: string[] = [
 ];
 
 export const WORLDSKILLS_PROFESSIONS: string[] = [
-  'Milliy ekspertlik asoslari',
+  'WorldSkills milliy eksperti',
   'Veb texnologiyalar (Web Technologies)',
   'Tarmoq va tizim boshqaruvi (IT Network Systems Administration)',
   'Kiberxavfsizlik (Cyber Security)',
@@ -43,24 +37,35 @@ export const WORLDSKILLS_PROFESSIONS: string[] = [
   'Boshqa yo‘nalish',
 ];
 
-export const CATEGORY_LABELS: Record<Language, Record<CourseCategory | 'all', string>> = {
+export const CATEGORY_LABELS: Record<Language, Record<string, string>> = {
   uz: {
     all: 'Barchasi',
-    'Ekspertlik asoslari': 'Ekspertlik asoslari',
-    'IT va Dasturlash': 'IT va Dasturlash',
-    'Dizayn va Media': 'Dizayn va Media',
-    Muhandislik: 'Muhandislik',
-    "Xizmat ko'rsatish": "Xizmat ko'rsatish",
+    'WorldSkills milliy eksperti': 'WorldSkills milliy eksperti',
   },
   ru: {
     all: 'Все',
-    'Ekspertlik asoslari': 'Основы экспертности',
-    'IT va Dasturlash': 'IT и Программирование',
-    'Dizayn va Media': 'Дизайн и Медиа',
-    Muhandislik: 'Инженерия',
-    "Xizmat ko'rsatish": 'Сфера услуг',
+    'WorldSkills milliy eksperti': 'Национальный эксперт WorldSkills',
   },
 };
+
+export function getCategoryLabel(
+  categoryName: string,
+  categories: CategoryItem[],
+  lang: Language
+): string {
+  if (categoryName === 'all') {
+    return lang === 'ru' ? 'Все' : 'Barchasi';
+  }
+  const normalized =
+    categoryName === 'Ekspertlik asoslari' ? 'WorldSkills milliy eksperti' : categoryName;
+  const matched = categories.find(
+    (c) => c.nameUz.toLowerCase() === normalized.toLowerCase()
+  );
+  if (matched) {
+    return lang === 'ru' ? matched.nameRu || matched.nameUz : matched.nameUz;
+  }
+  return CATEGORY_LABELS[lang][normalized] ?? normalized;
+}
 
 export const UI_COPY = {
   uz: {
@@ -72,7 +77,7 @@ export const UI_COPY = {
     logoutBtn: 'Chiqish',
     heroTitle: "WorldSkills standartlari asosida xalqaro darajadagi kasb egallang",
     heroSubtitle:
-      "WorldSkills Uzbekistan texnik delegati rahbarligida ishlab chiqilgan amaliy modullar, real test loyihalari va xalqaro baholash mezonlari bilan karyerangizni yangi bosqichga olib chiqing.",
+      'Pedagoglar, ishlab chiqarish ta’limi ustalari va korxona mutaxassislari uchun xalqaro standartlar, baholash va ekspertlik bo‘yicha malaka oshirish kurslari',
     heroCta: "Kurslarni ko'rish",
     pillars: [
       {
@@ -140,7 +145,7 @@ export const UI_COPY = {
     logoutBtn: 'Выйти',
     heroTitle: 'Освойте профессию мирового уровня по стандартам WorldSkills',
     heroSubtitle:
-      'Практические модули, реальные тестовые задания и международные критерии оценки под руководством технического делегата WorldSkills Uzbekistan.',
+      'Курсы повышения квалификации по международным стандартам, оценке и экспертности для педагогов, мастеров производственного обучения и специалистов предприятий',
     heroCta: 'Смотреть курсы',
     pillars: [
       {

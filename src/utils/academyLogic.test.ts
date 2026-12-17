@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { INITIAL_ACADEMY_STATE } from '../data/seedData';
+import { INITIAL_ACADEMY_STATE, SEED_CATEGORIES } from '../data/seedData';
 import {
   approveApplication,
   assignUserToCourse,
@@ -21,6 +21,7 @@ import {
   updateCourse,
   updateUserProfile,
   uploadCertificate,
+  validateCategoryInput,
   validateCourseThumbnail,
   validatePasswordChange,
 } from './academyLogic';
@@ -45,7 +46,11 @@ test('filterCourses filters by category and search query', () => {
   const all = filterCourses(INITIAL_ACADEMY_STATE.courses, 'all', '');
   assert.equal(all.length, 1);
 
-  const expOnly = filterCourses(INITIAL_ACADEMY_STATE.courses, 'Ekspertlik asoslari', '');
+  const expOnly = filterCourses(
+    INITIAL_ACADEMY_STATE.courses,
+    'WorldSkills milliy eksperti',
+    ''
+  );
   assert.equal(expOnly.length, 1);
 
   const ferganaSearch = filterCourses(INITIAL_ACADEMY_STATE.courses, 'all', "Farg'ona");
@@ -430,7 +435,7 @@ test('validatePasswordChange enforces current password, length, match, and uniqu
   );
 });
 
-test('validateCourseThumbnail accepts presets, local asset paths, and valid HTTPS URLs while rejecting unsafe or oversized values', () => {
+test('validateCourseThumbnail accepts presets, local asset paths, HTTPS URLs, and compressed raster images while rejecting unsafe or oversized values', () => {
   assert.equal(validateCourseThumbnail('svg:default'), null);
   assert.equal(validateCourseThumbnail('svg:cyber-security'), null);
   assert.equal(
@@ -441,11 +446,51 @@ test('validateCourseThumbnail accepts presets, local asset paths, and valid HTTP
     validateCourseThumbnail('https://firebasestorage.googleapis.com/v0/b/app/o/cover.jpg'),
     null
   );
+  assert.equal(validateCourseThumbnail('data:image/jpeg;base64,/9j/4AAQSkZJRg=='), null);
+  assert.equal(validateCourseThumbnail('data:image/webp;base64,UklGRh4AAABXRUJQ'), null);
 
   assert.ok(validateCourseThumbnail(''));
   assert.ok(validateCourseThumbnail('javascript:alert(1)'));
-  assert.ok(validateCourseThumbnail('data:image/png;base64,AAAA'));
+  assert.ok(validateCourseThumbnail('data:image/svg+xml;base64,PHN2Zz4='));
+  assert.ok(validateCourseThumbnail('data:text/html;base64,PHNjcmlwdD4='));
+  assert.ok(validateCourseThumbnail(`data:image/jpeg;base64,${'A'.repeat(190000)}`));
   assert.ok(validateCourseThumbnail(`https://example.com/${'a'.repeat(500)}.jpg`));
+});
+
+test('SEED_CATEGORIES only contains WorldSkills milliy eksperti and validateCategoryInput validates add/edit', () => {
+  assert.equal(SEED_CATEGORIES.length, 1);
+  assert.equal(SEED_CATEGORIES[0].nameUz, 'WorldSkills milliy eksperti');
+
+  const shortErr = validateCategoryInput({ nameUz: 'A' }, SEED_CATEGORIES);
+  assert.ok(shortErr.error);
+
+  const reservedErr = validateCategoryInput({ nameUz: 'Barchasi' }, SEED_CATEGORIES);
+  assert.ok(reservedErr.error);
+
+  const dupErr = validateCategoryInput(
+    { nameUz: 'worldskills milliy eksperti' },
+    SEED_CATEGORIES
+  );
+  assert.ok(dupErr.error);
+
+  // Editing the same category with the same name is allowed
+  const editSame = validateCategoryInput(
+    { nameUz: 'WorldSkills milliy eksperti', nameRu: 'Эксперт', order: 2 },
+    SEED_CATEGORIES,
+    SEED_CATEGORIES[0].id
+  );
+  assert.equal(editSame.error, undefined);
+  assert.equal(editSame.nameRu, 'Эксперт');
+  assert.equal(editSame.order, 2);
+
+  // Adding a new category mirrors nameUz to nameRu when omitted
+  const addValid = validateCategoryInput(
+    { nameUz: 'Veb texnologiyalar', order: 3 },
+    SEED_CATEGORIES
+  );
+  assert.equal(addValid.error, undefined);
+  assert.equal(addValid.nameUz, 'Veb texnologiyalar');
+  assert.equal(addValid.nameRu, 'Veb texnologiyalar');
 });
 
 

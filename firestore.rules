@@ -85,20 +85,24 @@ service cloud.firestore {
         ])
         && data.title is string && data.title.size() >= 3 && data.title.size() <= 180
         && data.skillCode is string && data.skillCode.size() >= 2 && data.skillCode.size() <= 32
-        && data.category in [
-          'Ekspertlik asoslari',
-          'IT va Dasturlash',
-          'Dizayn va Media',
-          'Muhandislik',
-          "Xizmat ko'rsatish"
-        ]
+        && data.category is string && data.category.size() >= 2 && data.category.size() <= 100
         && data.instructor is string && data.instructor.size() >= 2 && data.instructor.size() <= 120
         && data.instructorTitle is string && data.instructorTitle.size() >= 2 && data.instructorTitle.size() <= 160
         && data.rating is number && data.rating >= 0 && data.rating <= 5
         && data.studentsCount is number && data.studentsCount >= 0 && data.studentsCount <= 1000000
         && data.duration is string && data.duration.size() >= 2 && data.duration.size() <= 60
         && data.price is number && data.price >= 0 && data.price <= 1000000000
-        && data.thumbnail is string && data.thumbnail.size() >= 2 && data.thumbnail.size() <= 500
+        && data.thumbnail is string
+        && data.thumbnail.size() >= 2
+        && (
+          (data.thumbnail.size() <= 500 && (
+            data.thumbnail in ['svg:default', 'svg:3d-game-art', 'svg:cyber-security', 'svg:hospitality'] ||
+            data.thumbnail.matches('^/[a-zA-Z0-9_./\\-]+$') ||
+            data.thumbnail.matches('^https?://[^\\s]+$')
+          )) ||
+          (data.thumbnail.size() <= 200000 &&
+            data.thumbnail.matches('^data:image/(jpeg|jpg|png|webp);base64,[A-Za-z0-9+/=]+$'))
+        )
         && data.shortDescription is string && data.shortDescription.size() <= 600
         && data.worldSkillsOverview is string && data.worldSkillsOverview.size() <= 2000
         && data.targetSkills is list && data.targetSkills.size() <= 20
@@ -171,6 +175,16 @@ service cloud.firestore {
         && data.createdAt is timestamp;
     }
 
+    function isValidCategory(data) {
+      return data.keys().hasAll(['nameUz', 'nameRu', 'order', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['nameUz', 'nameRu', 'order', 'createdAt', 'updatedAt'])
+        && data.nameUz is string && data.nameUz.size() >= 2 && data.nameUz.size() <= 100
+        && data.nameRu is string && data.nameRu.size() >= 2 && data.nameRu.size() <= 100
+        && data.order is number && data.order >= 0 && data.order <= 10000
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
     // --- Collection Rules ---
     match /test/connection {
       allow get: if true;
@@ -217,6 +231,22 @@ service cloud.firestore {
           )
         );
       allow delete: if isValidId(userId) && isAdmin();
+    }
+
+    match /categories/{categoryId} {
+      allow get: if isValidId(categoryId);
+      allow list: if true;
+      allow create: if isValidId(categoryId)
+        && isAdmin()
+        && isValidCategory(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(categoryId)
+        && isAdmin()
+        && isValidCategory(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time;
+      allow delete: if isValidId(categoryId) && isAdmin();
     }
 
     match /courses/{courseId} {

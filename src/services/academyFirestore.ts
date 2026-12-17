@@ -41,18 +41,22 @@ import {
   handleFirestoreError,
   storage,
 } from '../firebase';
-import { SEED_COURSES } from '../data/seedData';
-import type {
-  Certificate,
-  Course,
-  CourseMaterial,
-  Enrollment,
-  EnrollmentApplication,
-  StudentReview,
-  User,
+import { SEED_CATEGORIES, SEED_COURSES } from '../data/seedData';
+import {
+  DEFAULT_CATEGORY_NAME,
+  type CategoryItem,
+  type Certificate,
+  type Course,
+  type CourseMaterial,
+  type Enrollment,
+  type EnrollmentApplication,
+  type StudentReview,
+  type User,
 } from '../types/academy';
 import {
+  validateCategoryInput,
   validateCourseThumbnail,
+  type CategoryInput,
   type CourseInput,
   type ReviewInput,
   type UpdateProfilePayload,
@@ -175,18 +179,21 @@ export function mapUserDoc(id: string, data: Record<string, unknown>): User {
 }
 
 export function mapCourseDoc(id: string, data: Record<string, unknown>): Course {
+  const rawCategory = clampStr(data.category, 100);
+  const category =
+    !rawCategory || rawCategory === 'Ekspertlik asoslari' ? DEFAULT_CATEGORY_NAME : rawCategory;
   return {
     id,
     title: clampStr(data.title, 180),
     skillCode: clampStr(data.skillCode, 32),
-    category: (data.category as Course['category']) || 'Ekspertlik asoslari',
+    category,
     instructor: clampStr(data.instructor, 120),
     instructorTitle: clampStr(data.instructorTitle, 160),
     rating: typeof data.rating === 'number' ? data.rating : 5.0,
     studentsCount: typeof data.studentsCount === 'number' ? data.studentsCount : 0,
     duration: clampStr(data.duration, 60),
     price: typeof data.price === 'number' ? data.price : 0,
-    thumbnail: clampStr(data.thumbnail, 500) || 'svg:default',
+    thumbnail: clampStr(data.thumbnail, 200000) || 'svg:default',
     shortDescription: clampStr(data.shortDescription, 600),
     worldSkillsOverview: clampStr(data.worldSkillsOverview, 2000),
     targetSkills: Array.isArray(data.targetSkills)
@@ -197,6 +204,35 @@ export function mapCourseDoc(id: string, data: Record<string, unknown>): Course 
     telegramLink: '',
     createdAt: toIsoString(data.createdAt),
   };
+}
+
+export function subscribePublicCategories(
+  onData: (categories: CategoryItem[]) => void
+): Unsubscribe {
+  const path = 'categories';
+  const q = query(collection(db, path), limit(50));
+  return onSnapshot(
+    q,
+    (snapshot) => {
+      const items: CategoryItem[] = snapshot.docs.map((d) => {
+        const data = d.data();
+        const nameUz = clampStr(data.nameUz, 100) || DEFAULT_CATEGORY_NAME;
+        return {
+          id: d.id,
+          nameUz,
+          nameRu: clampStr(data.nameRu, 100) || nameUz,
+          order: typeof data.order === 'number' ? data.order : 1,
+          createdAt: toIsoString(data.createdAt),
+          updatedAt: data.updatedAt ? toIsoString(data.updatedAt) : undefined,
+        };
+      });
+      items.sort((a, b) => a.order - b.order || a.createdAt.localeCompare(b.createdAt));
+      onData(items);
+    },
+    (error) => {
+      handleFirestoreError(error, OperationType.LIST, path);
+    }
+  );
 }
 
 export function subscribePublicCourses(
@@ -420,39 +456,115 @@ export async function fetchCoursePrivateAccess(
 
 export async function ensureSeedCourseForAdmin(): Promise<void> {
   const seed = SEED_COURSES[0];
-  if (!seed) return;
-  const courseRef = doc(db, 'courses', seed.id);
-  try {
-    const existingSnap = await getDoc(courseRef);
-    if (existingSnap.exists()) return;
+  if (seed) {
+    const courseRef = doc(db, 'courses', seed.id);
+    try {
+      const existingSnap = await getDoc(courseRef);
+      if (!existingSnap.exists()) {
+        const batch = writeBatch(db);
+        batch.set(courseRef, {
+          title: clampStr(seed.title, 180),
+          skillCode: clampStr(seed.skillCode, 32),
+          category: seed.category,
+          instructor: clampStr(seed.instructor, 120),
+          instructorTitle: clampStr(seed.instructorTitle, 160),
+          rating: seed.rating,
+          studentsCount: seed.studentsCount,
+          duration: clampStr(seed.duration, 60),
+          price: seed.price,
+          thumbnail: clampStr(seed.thumbnail, 500),
+          shortDescription: clampStr(seed.shortDescription, 600),
+          worldSkillsOverview: clampStr(seed.worldSkillsOverview, 2000),
+          targetSkills: seed.targetSkills.slice(0, 20),
+          syllabus: seed.syllabus.slice(0, 20),
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+        batch.set(doc(db, 'courses', seed.id, 'private', 'access'), {
+          telegramLink: clampStr(seed.telegramLink, 300),
+          materials: seed.materials.slice(0, 40),
+          updatedAt: serverTimestamp(),
+        });
+        await batch.commit();
+      } else if (existingSnap.data()?.category === 'Ekspertlik asoslari') {
+        await updateDoc(courseRef, {
+          category: DEFAULT_CATEGORY_NAME,
+          updatedAt: serverTimestamp(),
+        });
+      }
+    } catch (error) {
+      handleFirestoreError(error, OperationType.WRITE, `courses/${seed.id}`);
+    }
+  }
 
+  // Seed default single category ("WorldSkills milliy eksperti") once if categories collection is empty
+  const defaultCat = SEED_CATEGORIES[0];
+  if (defaultCat) {
+    try {
+      const existingCats = await getDocs(query(collection(db, 'categories'), limit(1)));
+      if (existingCats.empty) {
+        await setDoc(doc(db, 'categories', defaultCat.id), {
+          nameUz: defaultCat.nameUz,
+          nameRu: defaultCat.nameRu,
+          order: defaultCat.order,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+      }
+    } catch (error) {
+      handleFirestoreError(error, OperationType.WRITE, `categories/${defaultCat.id}`);
+    }
+  }
+}
+
+export async function saveCategoryDoc(
+  categoryId: string | null,
+  input: CategoryInput,
+  existingCategories: CategoryItem[],
+  affectedCourseIds: string[] = []
+): Promise<string | null> {
+  const checked = validateCategoryInput(input, existingCategories, categoryId);
+  if (checked.error) return checked.error;
+
+  const id = categoryId ? sanitizeId(categoryId) : sanitizeId(`cat_${Date.now()}`);
+  const path = `categories/${id}`;
+  try {
     const batch = writeBatch(db);
-    batch.set(courseRef, {
-      title: clampStr(seed.title, 180),
-      skillCode: clampStr(seed.skillCode, 32),
-      category: seed.category,
-      instructor: clampStr(seed.instructor, 120),
-      instructorTitle: clampStr(seed.instructorTitle, 160),
-      rating: seed.rating,
-      studentsCount: seed.studentsCount,
-      duration: clampStr(seed.duration, 60),
-      price: seed.price,
-      thumbnail: clampStr(seed.thumbnail, 500),
-      shortDescription: clampStr(seed.shortDescription, 600),
-      worldSkillsOverview: clampStr(seed.worldSkillsOverview, 2000),
-      targetSkills: seed.targetSkills.slice(0, 20),
-      syllabus: seed.syllabus.slice(0, 20),
-      createdAt: serverTimestamp(),
-      updatedAt: serverTimestamp(),
-    });
-    batch.set(doc(db, 'courses', seed.id, 'private', 'access'), {
-      telegramLink: clampStr(seed.telegramLink, 300),
-      materials: seed.materials.slice(0, 40),
-      updatedAt: serverTimestamp(),
-    });
+    if (!categoryId) {
+      batch.set(doc(db, 'categories', id), {
+        nameUz: checked.nameUz,
+        nameRu: checked.nameRu,
+        order: checked.order,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    } else {
+      batch.update(doc(db, 'categories', id), {
+        nameUz: checked.nameUz,
+        nameRu: checked.nameRu,
+        order: checked.order,
+        updatedAt: serverTimestamp(),
+      });
+      for (const cid of affectedCourseIds) {
+        batch.update(doc(db, 'courses', cid), {
+          category: checked.nameUz,
+          updatedAt: serverTimestamp(),
+        });
+      }
+    }
     await batch.commit();
+    return null;
   } catch (error) {
-    handleFirestoreError(error, OperationType.WRITE, `courses/${seed.id}`);
+    handleFirestoreError(error, categoryId ? OperationType.UPDATE : OperationType.CREATE, path);
+  }
+}
+
+export async function deleteCategoryDoc(categoryId: string): Promise<void> {
+  const path = `categories/${categoryId}`;
+  try {
+    await deleteDoc(doc(db, 'categories', categoryId));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
   }
 }
 
@@ -645,33 +757,101 @@ export async function removeUserFromCourseDoc(
   }
 }
 
+const MAX_COVER_DATA_URL_LEN = 165000;
+
+async function compressCoverImageToDataUrl(file: File): Promise<string> {
+  if (typeof document === 'undefined' || typeof URL === 'undefined') {
+    throw new Error('Image compression requires a browser environment');
+  }
+  const objectUrl = URL.createObjectURL(file);
+  try {
+    const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+      const el = new Image();
+      el.onload = () => resolve(el);
+      el.onerror = () => reject(new Error('Invalid image file'));
+      el.src = objectUrl;
+    });
+
+    const srcW = img.naturalWidth || img.width || 960;
+    const srcH = img.naturalHeight || img.height || 540;
+    const attempts: Array<{ maxWidth: number; quality: number; mime: string }> = [
+      { maxWidth: 960, quality: 0.82, mime: 'image/webp' },
+      { maxWidth: 960, quality: 0.72, mime: 'image/jpeg' },
+      { maxWidth: 768, quality: 0.68, mime: 'image/jpeg' },
+      { maxWidth: 640, quality: 0.58, mime: 'image/jpeg' },
+      { maxWidth: 480, quality: 0.5, mime: 'image/jpeg' },
+    ];
+
+    for (const attempt of attempts) {
+      const scale = Math.min(1, attempt.maxWidth / Math.max(1, srcW));
+      const targetW = Math.max(1, Math.round(srcW * scale));
+      const targetH = Math.max(1, Math.round(srcH * scale));
+      const canvas = document.createElement('canvas');
+      canvas.width = targetW;
+      canvas.height = targetH;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) continue;
+
+      ctx.fillStyle = '#FFFFFF';
+      ctx.fillRect(0, 0, targetW, targetH);
+      ctx.drawImage(img, 0, 0, targetW, targetH);
+
+      const dataUrl = canvas.toDataURL(attempt.mime, attempt.quality);
+      if (
+        /^data:image\/(?:jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(dataUrl) &&
+        dataUrl.length <= MAX_COVER_DATA_URL_LEN
+      ) {
+        return dataUrl;
+      }
+    }
+
+    throw new Error('Rasmni yetarlicha siqib bo‘lmadi');
+  } finally {
+    URL.revokeObjectURL(objectUrl);
+  }
+}
+
 export async function uploadCourseCoverFile(
   courseKey: string,
   file: File
 ): Promise<{ url?: string; error?: string }> {
-  if (!file.type.startsWith('image/')) {
-    return { error: 'Faqat rasm faylini (JPG, PNG, WEBP) yuklash mumkin.' };
+  const allowedMimes = ['image/jpeg', 'image/jpg', 'image/png', 'image/webp'];
+  if (!allowedMimes.includes(file.type.toLowerCase())) {
+    return { error: 'Faqat JPG, PNG yoki WEBP rasm faylini yuklash mumkin.' };
   }
-  if (file.size > 5 * 1024 * 1024) {
-    return { error: 'Rasm hajmi 5 MB dan oshmasligi kerak.' };
+  if (file.size > 10 * 1024 * 1024) {
+    return { error: 'Rasm hajmi 10 MB dan oshmasligi kerak.' };
   }
+
   try {
     const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, '_').slice(0, 80);
     const key = sanitizeId(courseKey || `course_${Date.now()}`);
     const storageRef = ref(storage, `courses/covers/${key}_${Date.now()}_${safeName}`);
-    await uploadBytes(storageRef, file);
-    const url = await getDownloadURL(storageRef);
-    if (url.length > 500) {
-      return {
-        error:
-          'Yuklangan rasm havolasi juda uzun. Qisqaroq URL kiriting yoki galereyadan tanlang.',
-      };
+
+    // If Firebase Storage is not provisioned or rules block writes, fail fast and fall back to compressed cover
+    const storageUploadPromise = (async () => {
+      await uploadBytes(storageRef, file);
+      return await getDownloadURL(storageRef);
+    })();
+    const timeoutPromise = new Promise<never>((_, reject) =>
+      setTimeout(() => reject(new Error('storage-timeout')), 3500)
+    );
+
+    const url = await Promise.race([storageUploadPromise, timeoutPromise]);
+    if (url.length <= 500) {
+      return { url };
     }
-    return { url };
+  } catch {
+    // Fallback to client-side optimized raster image stored directly in Firestore
+  }
+
+  try {
+    const compressedUrl = await compressCoverImageToDataUrl(file);
+    return { url: compressedUrl };
   } catch {
     return {
       error:
-        "Firebase Storage hali yoqilmagan yoki ruxsat etilmagan. Rasm havolasi (https://...) kiriting yoki tayyor muqovalardan tanlang.",
+        "Rasm faylini qayta ishlab bo‘lmadi. Boshqa JPG/PNG rasm tanlang yoki rasm havolasini (https://...) kiriting.",
     };
   }
 }
@@ -680,7 +860,7 @@ export async function updateCourseCoverDoc(
   courseId: string,
   thumbnail: string
 ): Promise<string | null> {
-  const cleanThumb = clampStr(thumbnail, 500);
+  const cleanThumb = clampStr(thumbnail, 200000);
   const thumbErr = validateCourseThumbnail(cleanThumb);
   if (thumbErr) return thumbErr;
 
@@ -702,7 +882,7 @@ export async function saveCourseDoc(
 ): Promise<string | null> {
   const title = clampStr(input.title, 180);
   const telegramLink = clampStr(input.telegramLink, 300);
-  const thumbnail = clampStr(input.thumbnail || 'svg:default', 500);
+  const thumbnail = clampStr(input.thumbnail || 'svg:default', 200000);
   if (!title) return 'Kurs nomini kiriting.';
   if (!telegramLink) return 'Maxfiy Telegram guruh havolasini kiriting.';
   const thumbErr = validateCourseThumbnail(thumbnail);

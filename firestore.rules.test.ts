@@ -12,6 +12,7 @@ test('every collection in firebase-blueprint.json has a corresponding match bloc
   const expectedCollections = [
     '/users/{userId}',
     '/admins/{userId}',
+    '/categories/{categoryId}',
     '/courses/{courseId}',
     '/courses/{courseId}/private/{accessId}',
     '/applications/{applicationId}',
@@ -27,6 +28,7 @@ test('every collection in firebase-blueprint.json has a corresponding match bloc
   for (const matchName of [
     'match /users/{userId}',
     'match /admins/{userId}',
+    'match /categories/{categoryId}',
     'match /courses/{courseId}',
     'match /private/{accessId}',
     'match /applications/{applicationId}',

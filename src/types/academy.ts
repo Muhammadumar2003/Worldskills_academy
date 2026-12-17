@@ -1,11 +1,17 @@
 export type Language = 'uz' | 'ru';
 
-export type CourseCategory =
-  | 'Ekspertlik asoslari'
-  | 'IT va Dasturlash'
-  | 'Dizayn va Media'
-  | 'Muhandislik'
-  | "Xizmat ko'rsatish";
+export type CourseCategory = string;
+
+export const DEFAULT_CATEGORY_NAME = 'WorldSkills milliy eksperti';
+
+export interface CategoryItem {
+  id: string;
+  nameUz: string;
+  nameRu: string;
+  order: number;
+  createdAt: string;
+  updatedAt?: string;
+}
 
 export type UserRole = 'admin' | 'student';
 

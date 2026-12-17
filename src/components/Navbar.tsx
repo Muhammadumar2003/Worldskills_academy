@@ -10,14 +10,15 @@ import {
   User as UserIcon,
   X,
 } from 'lucide-react';
-import type { CourseCategory, Language, User } from '../types/academy';
-import { CATEGORY_LABELS, CATEGORY_LIST, UI_COPY } from '../utils/i18n';
+import type { CategoryItem, CourseCategory, Language, User } from '../types/academy';
+import { getCategoryLabel, UI_COPY } from '../utils/i18n';
 
 interface NavbarProps {
   lang: Language;
   onChangeLang: (lang: Language) => void;
   searchQuery: string;
   onSearchChange: (q: string) => void;
+  categories: CategoryItem[];
   selectedCategory: CourseCategory | 'all';
   onSelectCategory: (cat: CourseCategory | 'all') => void;
   currentUser: User | null;
@@ -34,6 +35,7 @@ export function Navbar({
   onChangeLang,
   searchQuery,
   onSearchChange,
+  categories,
   selectedCategory,
   onSelectCategory,
   currentUser,
@@ -45,7 +47,6 @@ export function Navbar({
   onLogout,
 }: NavbarProps) {
   const t = UI_COPY[lang];
-  const catLabels = CATEGORY_LABELS[lang];
   const [dropdownOpen, setDropdownOpen] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
@@ -125,21 +126,21 @@ export function Navbar({
                         : 'text-slate-700 hover:bg-slate-50'
                     }`}
                   >
-                    <span>{catLabels.all}</span>
+                    <span>{getCategoryLabel('all', categories, lang)}</span>
                   </button>
-                  {CATEGORY_LIST.map((cat) => (
+                  {categories.map((cat) => (
                     <button
-                      key={cat}
+                      key={cat.id}
                       type="button"
                       role="menuitem"
-                      onClick={() => handleCategoryPick(cat)}
+                      onClick={() => handleCategoryPick(cat.nameUz)}
                       className={`flex w-full items-center justify-between rounded-xl px-3.5 py-2.5 text-left text-sm font-medium transition-colors ${
-                        selectedCategory === cat
+                        selectedCategory === cat.nameUz
                           ? 'bg-[#5856D6]/10 text-[#5856D6]'
                           : 'text-slate-700 hover:bg-slate-50'
                       }`}
                     >
-                      <span>{catLabels[cat]}</span>
+                      <span>{getCategoryLabel(cat.nameUz, categories, lang)}</span>
                   </button>
                 ))}
               </div>
@@ -294,20 +295,20 @@ export function Navbar({
                       : 'bg-slate-100 text-slate-700'
                   }`}
                 >
-                  {catLabels.all}
+                  {getCategoryLabel('all', categories, lang)}
                 </button>
-                {CATEGORY_LIST.map((cat) => (
+                {categories.map((cat) => (
                   <button
-                    key={cat}
+                    key={cat.id}
                     type="button"
-                    onClick={() => handleCategoryPick(cat)}
+                    onClick={() => handleCategoryPick(cat.nameUz)}
                     className={`rounded-lg px-3 py-1.5 text-xs font-medium ${
-                      selectedCategory === cat
+                      selectedCategory === cat.nameUz
                         ? 'bg-[#5856D6] text-white'
                         : 'bg-slate-100 text-slate-700'
                     }`}
                   >
-                    {catLabels[cat]}
+                    {getCategoryLabel(cat.nameUz, categories, lang)}
                   </button>
                 ))}
               </div>
